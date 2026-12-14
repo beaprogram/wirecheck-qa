@@ -57,6 +57,9 @@ Use Java 21 and a running Docker engine. The wrapper pins Maven and verifies its
 
 The Spring Boot parent pins the managed Spring, JDBC, Flyway, JUnit, AssertJ, and Mockito dependencies. The POM also pins Springdoc OpenAPI and Testcontainers. Docker build and runtime images are pinned by digest.
 
+To run the separate HTTP tests, use the [API automation instructions](docs/qa/api-automation.md).
+The runner provisions its own disposable app and PostgreSQL database.
+
 ## Processing and scope
 
 - A wire over `10000.00` needs an independent checker. Smaller wires can be approved automatically. Approval moves funds from available to reserved. Release consumes the reservation. A simulated rejection after release or a full return restores the debtor balance once.

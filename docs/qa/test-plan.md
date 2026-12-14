@@ -17,7 +17,7 @@ is deployed. The service uses synthetic Maritime Harbour Bank data.
 | 0 | Confirm the domain, roles, identifiers, payment messages, and calendar policy. | Review the [domain brief](../domain/wire-transfers.md). |
 | 1 | Build the service. Run Maven and verify a local Compose wire through return and balance reconciliation. | Baseline verified. Maven reports contain unit and PostgreSQL integration results. |
 | 2 | Review the strategy, cases, traceability, data, environments, and recorded defects. | Approve the release plan and confirm which scenarios remain manual or planned. |
-| 3 | Add HTTP automation, schemas, isolated fixtures, and smoke/regression/API groups. | Verify every API route, its negative cases, and the concurrency outcome. |
+| 3 | Run [HTTP automation](api-automation.md) with schemas, isolated fixtures, and smoke/regression/API groups. | Verify every API route, its negative cases, and the concurrency outcome. |
 | 4 | Add Cucumber business scenarios with shared HTTP steps. | Review Gherkin and save actual scenario and report results. |
 | 5 | Add Selenium page objects and headless browser checks. | Verify role flows, forms, queues, XML, and pagination in a real browser. |
 | 6 | Run the JMeter workload against a dedicated Compose instance. | Save measured output and pass post-load wire and balance reconciliation. |
@@ -79,6 +79,6 @@ Tests run: 66, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
-The release still needs the independent HTTP and browser suites, measured
+The release still needs the browser suite, measured
 load results, and deployment evidence scheduled above. The repository has
 no prior release tag for the data-preserving upgrade case.
