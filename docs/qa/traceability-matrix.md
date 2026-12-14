@@ -1,0 +1,45 @@
+# WireCheck requirements and traceability
+
+The business rule IDs follow the WireCheck service brief. System IDs cover
+release and interface requirements. The [case catalog](test-cases.md) describes
+the setup and expected result for each case. Where one requirement has both
+existing and planned checks, the table identifies the coverage already present.
+
+## Business rules
+
+| Requirement | Test case IDs | Existing automation | Remaining coverage |
+| --- | --- | --- | --- |
+| BR-01 Required fields, decimal boundaries, supported currencies, and routing | WC-01, WC-02, WC-03, WC-04, WC-05, WC-06, WC-07 | [Domain][domain] validation and [Postgres][postgres] international release | External JSON contract for each negative path |
+| BR-02 Funds checks, reservation, debit, and eligible credits | WC-04, WC-08, WC-09, WC-10, WC-25, WC-28, WC-29 | [Domain][domain] account checks and [Postgres][postgres] funds, rollback, and return cases | External suite and load reconciliation |
+| BR-03 Frozen debtor | WC-11 | [Domain][domain] and [Postgres][postgres] | External rejection case |
+| BR-04 Halifax cutoff, weekends, and holidays | WC-12, WC-13, WC-14 | [Domain][domain] clock boundaries and [Postgres][postgres] injected-clock integration | External cases using the planned test-profile clock |
+| BR-05 Independent maker-checker approval and amount threshold | WC-15, WC-16, WC-23 | [Postgres][postgres] threshold, role denial, direct self-approval check, and compliance flow | External self-approval fixture and headless role separation |
+| BR-06 Idempotency, conflict, and concurrent replay | WC-17, WC-18, WC-19, WC-44 | [Postgres][postgres] equivalent normalized requests, changed payload, and same-key concurrency | External JSON schema and real load replay group |
+| BR-07 Duplicate confirmation and search window | WC-20, WC-21 | [Domain][domain] window lookup and [Postgres][postgres] confirmation and expiry | External and browser confirmation scenario |
+| BR-08 Screening holds and compliance decisions | WC-22, WC-23, WC-24, WC-25 | [Domain][domain] case-insensitive matching and [Postgres][postgres] hold, clearance, late rescreen, and rejection | Cucumber and headless compliance queue checks |
+| BR-09 Teaching XML, settlement, rejection, and return | WC-26, WC-27, WC-28, WC-29, WC-30, WC-31 | [XML][xml] schema/parser checks and [Postgres][postgres] release, statuses, references, and returns | External schema assertions and browser XML visibility |
+| BR-10 Optimistic approval and one reservation | WC-32 | [Postgres][postgres] stale version and racing approvals | External concurrency with repeatable HTTP evidence |
+
+## System and release requirements
+
+| Requirement | Test case IDs | Existing automation | Remaining coverage |
+| --- | --- | --- | --- |
+| SYS-01 Lifecycle and append-only audit | WC-33, WC-34 | [Domain][domain] transition matrix and [Postgres][postgres] checker rejection, history, and database trigger checks | External end-to-end event assertions |
+| SYS-02 REST contract, problems, reads and paging | WC-35, WC-36, WC-39 | [Postgres][postgres] account detail, problem codes, pagination, and schema generation | Every endpoint in the independent HTTP suite, including direct successful wire detail and response shapes |
+| SYS-03 Authentication and role-based controls | WC-16, WC-36, WC-38 | [Postgres][postgres] DB-backed login, Basic challenge, role access, and CSRF | Role-specific browser sessions and full HTTP authorization matrix |
+| SYS-04 Operator UI, queue, form errors, and timeline | WC-37, WC-38, WC-39 | [Postgres][postgres] server-rendered templates and authorization checks | Selenium execution in headless Chrome |
+| SYS-05 Build verification and release migration order | WC-40, WC-41, WC-42 | [Postgres][postgres] clean startup with Flyway head and actuator health. Local HTTP smoke verified the running app. | Smoke-first workflow, individual migration checkpoints, and upgrade from a prior tag when available |
+| SYS-06 Performance and post-run reconciliation | WC-44 | [Postgres][postgres] transactional correctness under focused race tests | JMeter workload, measured results, and independent reconciliation |
+| SYS-07 Post-application testing | WC-43 | Local HTTP smoke establishes the candidate subset. | PAT workflow results against an approved deployed revision |
+
+## Automation locations
+
+| Short name | Repository location |
+| --- | --- |
+| Domain | [DomainRulesTest.java][domain] |
+| Postgres | [WireServicePostgresTest.java][postgres] |
+| XML | [WireXmlTest.java][xml] |
+
+[domain]: ../../wire-service/src/test/java/com/wirecheck/DomainRulesTest.java
+[postgres]: ../../wire-service/src/test/java/com/wirecheck/WireServicePostgresTest.java
+[xml]: ../../wire-service/src/test/java/com/wirecheck/WireXmlTest.java

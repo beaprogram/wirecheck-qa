@@ -1,0 +1,66 @@
+# WireCheck test strategy
+
+This strategy applies to the synthetic Maritime Harbour Bank wire service,
+its operator UI, and the release pipeline. The primary quality goal is
+exactly-once balance effects across retries and competing actions, with an
+audit trail that explains each state change. Scope includes domestic and
+international routing, value dates, approvals, screening, release,
+settlement, rejection, full returns, and error responses. Excluded scope
+covers live payment networks, production certification, FX conversion,
+partial returns, and real customer or sanctions data.
+
+## Test levels
+
+| Level | Tools and reason | Checks |
+| --- | --- | --- |
+| Unit | JUnit and AssertJ for precise business assertions. Mockito substitutes the holiday and watchlist lookups. | Amount, routing and checksum boundaries, Halifax cutoff and daylight time, screening inputs, and allowed state transitions. |
+| Integration | Spring Boot, MockMvc, Flyway and Testcontainers PostgreSQL exercise the application and database together. | Migrations and seeds, authorization and error mapping, idempotent submissions, row-version conflicts, reservations, audit immutability, and transaction rollback. |
+| HTTP API | The planned Rest Assured suite drives the running service, with TestNG groups for selective execution. Use JSON Schema and the teaching XSDs to verify response shape. | Endpoint contracts, authentication and role rules, idempotency headers, failures, concurrent approval, and original references in payment messages. |
+| Browser end-to-end | The planned Selenium suite exercises real sign-in sessions, controls, and navigation. Use page objects and existing `data-testid` attributes. Cucumber scenarios describe business outcomes and reuse the HTTP client. | Role queues, wire entry, inline errors, audit timeline, XML, status filters, and pagination. |
+| Performance | The planned JMeter CLI run generates repeatable HTTP traffic. Follow it with independent balance and wire-count reconciliation. | Creation and read load, repeated idempotency keys, errors, latency distribution, throughput, and exactly-once effects. |
+| Manual and exploratory | The Compose UI, Swagger UI, and curl support early functional checks. The planned Postman collection adds a repeatable session and Newman run. | Visible error wording, edge sequences, keyboard navigation, unexpected state combinations, and targeted defect retests. |
+
+Use hosted GitHub Actions to verify changes and retain reports. Use Jenkins
+for the scheduled regression run. Publish machine-readable results where
+available and link the evidence from the release record. Workflow, browser,
+and performance suites are scheduled in the [release plan](test-plan.md).
+
+## Test types and gates
+
+| Type | When to run | Pass condition |
+| --- | --- | --- |
+| Smoke and build verification | After a clean build and app startup, before regression. | Health is `UP`, an authorized role can complete the smoke wire, the audit is available, and any generated files are accessible. Abort the wider run if a smoke check fails. |
+| Sprint testing | During a change to a rule, endpoint, UI action, or migration. | Run the changed requirement's cases and adjacent failure paths. Add or update traceability and retest any linked defect. |
+| Regression | Before release and in the scheduled nightly run once configured. | All required cases for the revision pass with their environment and dataset identified. |
+| Integration | On each service change and before packaging. | A clean PostgreSQL container applies current migrations and the Maven suite passes. |
+| End-to-end | After build verification in an isolated Compose stack. | Exercise separate maker, checker, and compliance sessions, release and settle a wire, and prove a return restores the balance once. |
+| Deployment order | Before cutting a release that changes migration or startup behaviour. | Verify an empty database, each behaviour-changing migration checkpoint, and a data-preserving upgrade from the previous release when such a baseline exists. |
+| Post-application testing (PAT) | Immediately after applying a release to a selected deployment. | Execute smoke cases only, using dedicated synthetic data. Record the deployed revision, health, auth and browser evidence, and any case blocked by write permissions. |
+
+## Entry and exit
+
+Enter release verification with an identified revision, approved scope,
+reachable target, known migration state, and isolated synthetic fixtures
+with starting balances. Record suite versions, commands, and the environment.
+Save existing wire IDs and balances before a migration upgrade test.
+
+Exit with required suites passing, a reconciled balance check, and a
+disposition for each open defect and blocked case. Block release for failed
+build verification, lost or duplicated funds, a role-control bypass, or an
+unverified required upgrade path. Record missing evidence as a gap. Treat
+performance observations as a baseline until a target and workload have
+been agreed and measured.
+
+## Risk and evidence
+
+| Risk | Primary control | Evidence |
+| --- | --- | --- |
+| Simultaneous actions debit, reserve, or credit twice | Concurrent requests and state-version checks | HTTP outcomes, one winning transition, and before/after balances |
+| A cutoff or calendar error assigns the wrong value date | Injected clock and explicit Halifax local-time boundaries | Chosen instant, zone, expected value date, and applicable holiday |
+| A maker or checker bypasses approval or a hold | Role-separated sessions and invalid-transition assertions | Response code, resulting state, and unchanged balances |
+| A duplicate or return is treated as a new economic movement | Replay checks with matching and changed inputs | Canonical wire ID, single audit event for the effect, and account reconciliation |
+| New schema or fixtures break startup or an existing wire | Fresh and upgrade migration checks | Applied Flyway versions and captured pre/post state |
+| Shared data or a moving clock makes tests flaky | Per-run fixtures, isolated databases, and serialized clock changes | Run identifier, fixture setup, and cleanup result |
+
+See the [test cases](test-cases.md), [traceability matrix](traceability-matrix.md),
+and [environment requirements](environments.md) for execution details.

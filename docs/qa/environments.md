@@ -1,0 +1,46 @@
+# WireCheck test environments
+
+| Environment | Baseline | What runs here |
+| --- | --- | --- |
+| Local Maven | Java 21, Maven wrapper 3.9.16, Spring Boot 3.5.16, Flyway 11.7.2, Testcontainers 2.0.5 and PostgreSQL 16.16. | JUnit unit tests and Spring Boot integration tests. Docker is required for the PostgreSQL container. Maven starts the application inside the integration test process. |
+| Local Compose | Pinned Java 21 and PostgreSQL 16 images from the repository's Dockerfile and Compose configuration. The SSD checkout exposes the app at `127.0.0.1:8096` and PostgreSQL at `127.0.0.1:55439`. | Manual browser and HTTP checks, smoke, and the planned external API, BDD, UI, and load suites. Use separate run instances for destructive or load scenarios. |
+| Hosted CI | Planned Linux runner, Java 21, Maven wrapper, PostgreSQL 16 and a disposable Compose project per run. | Unit and integration, build verification, then API, BDD, browser regression, artifacts, and migration checks as implemented in the CI phase. Headless Chrome and matching driver are required when Selenium is added. |
+| Scheduled Jenkins | Planned local or hosted Jenkins agent with Java 21, Maven wrapper, Docker, network access to the target, and headless Chrome for UI. | Scheduled full regression and artifacts. The Jenkins phase records the installed controller, agent and plugin versions. |
+| Deployed demo | Optional Docker-hosted synthetic app and database. Identify the exact app revision, URL, database migration version, and demo data reset policy before running checks. | PAT smoke only with permitted synthetic data. Skip load, test clock controls, and fixture provisioning against deployed demo URLs. |
+
+## Configuration and execution
+
+Run these commands from the repository root. Set Java 21 using the path on
+the local machine. The example Docker socket is specific to the SSD checkout's
+WireCheck Colima profile. For another configured Docker engine, use its active
+context and leave these Colima overrides unset.
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+export COLIMA_HOME="$PWD/.local/c"
+colima start wc --activate=false
+export DOCKER_HOST="unix://$COLIMA_HOME/wc/docker.sock"
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+export TESTCONTAINERS_HOST_OVERRIDE=127.0.0.1
+
+./mvnw -B clean verify
+docker compose config --quiet
+curl -fsS http://127.0.0.1:8096/actuator/health
+```
+
+The health command assumes the Compose app is running. Use the [local run
+instructions](../../README.md#run-locally) to start it.
+
+| Input | Usage |
+| --- | --- |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `WIRECHECK_PORT` | Compose inputs from the local `.env` or workflow environment. Use a unique password and unused ports on an isolated test stack. |
+| `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | Override runtime database connection settings. Testcontainers provides independent connection values through Spring test properties. |
+| `BASE_URL` | Planned external suite setting. Use the app origin with the scheme and port, for example `http://127.0.0.1:8096`. Append `/api/v1` in the API client and use browser routes for the UI. |
+| `WIRECHECK_MAKER_USERNAME` and `WIRECHECK_MAKER_PASSWORD`, with corresponding checker and compliance pairs | Planned external suite credential inputs. Use local demo fixtures for local runs and secret settings for unattended runs. |
+
+Before a run, check the target revision, `/actuator/health`, authentication,
+current migration level, starting test balances, and the intended time
+zone or pinned clock. For CI and PAT, record the runner, browser where
+applicable, app image or revision, and exact command. Keep logs and reports
+with the run. The [release plan](test-plan.md) tracks when the external
+automation and hosting evidence become available.
