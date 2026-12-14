@@ -1,0 +1,69 @@
+# WireCheck
+
+WireCheck is a wire-transfer simulator for Maritime Harbour Bank, a fictional Canadian bank. **All accounts, payments, credentials, and screening data are synthetic.** The service submits, screens, approves, releases, settles, and returns demo wires through a versioned API and a server-rendered UI.
+
+## Run locally
+
+Use Docker and Docker Compose. Generate a local database password before the first start.
+
+```bash
+umask 077
+{
+  sed '/^POSTGRES_PASSWORD=/d' .env.example
+  printf 'POSTGRES_PASSWORD='
+  openssl rand -hex 24
+} > .env
+docker compose up -d --build
+curl -fsS http://127.0.0.1:8096/actuator/health
+```
+
+Wait for health to report `UP`, then open [login](http://127.0.0.1:8096/login) or [Swagger UI](http://127.0.0.1:8096/swagger-ui/index.html). The API uses HTTP Basic, and the UI uses a form session with CSRF protection.
+
+| Demo user | Actions |
+| --- | --- |
+| `maker` | Submit wires and confirm their suspected duplicates. |
+| `checker` | Approve large wires, reject eligible wires, and release approved wires. |
+| `compliance` | Clear or reject screening holds and submit synthetic ISO reports and returns. |
+
+The three local fixture users share the published demo password `WireCheck-Demo-Only!`. Flyway seeds bcrypt hashes. The database password is separate and stays in the ignored `.env`. Compose binds both ports to loopback.
+
+### Try a transfer
+
+Sign in as the maker and create a domestic wire from **MHB Fixture CAD**. Use synthetic creditor identifiers such as institution `000`, transit `00002`, and account `00009901`. Enter `10000.01` CAD to send it to the approval queue. Sign in as the checker, approve it, release it, and open the XML and activity timeline on the detail page. Use the [message examples](docs/domain/messages.md) to settle and return the wire through the API.
+
+```bash
+curl -fsS -u 'checker:WireCheck-Demo-Only!' \
+  'http://127.0.0.1:8096/api/v1/wires?status=RELEASED&page=0'
+docker compose down
+```
+
+Compose keeps the database volume when stopped. On the verified SSD checkout, the existing Colima profile starts with the commands below. Use the same Docker environment for Compose and the Maven tests.
+
+```bash
+export COLIMA_HOME="$PWD/.local/c"
+colima start wc --activate=false
+export DOCKER_HOST="unix://$COLIMA_HOME/wc/docker.sock"
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+export TESTCONTAINERS_HOST_OVERRIDE=127.0.0.1
+```
+
+## Verify with Maven
+
+Use Java 21 and a running Docker engine. The wrapper pins Maven and verifies its distribution checksum. The PostgreSQL integration suite starts and removes its own database container. Docker alone is sufficient for the test run.
+
+```bash
+./mvnw -B clean verify
+```
+
+The Spring Boot parent pins the managed Spring, JDBC, Flyway, JUnit, AssertJ, and Mockito dependencies. The POM also pins Springdoc OpenAPI and Testcontainers. Docker build and runtime images are pinned by digest.
+
+## Processing and scope
+
+- A wire over `10000.00` needs an independent checker. Smaller wires can be approved automatically. Approval moves funds from available to reserved. Release consumes the reservation. A simulated rejection after release or a full return restores the debtor balance once.
+- PostgreSQL serializes submissions sharing a key and serializes duplicate checks for each debtor account. Each state update checks the stored version. The wire, balance changes, and append-only events commit together.
+- The same maker and normalized request receive the same wire on key replay. A different body on an existing key returns a conflict. The duplicate check covers the same debtor, destination, amount, and currency in the preceding 24 hours. Changing the wire purpose leaves that duplicate key unchanged.
+- Compliance clearance resumes normal processing. A checker must still approve a large wire and release approved wires. The duplicate flag has its own confirmation, independent of screening.
+- WireCheck supports CAD and USD accounts with same-currency wires. The simulated operating calendar uses federal holidays and MHB's observed dates for 2026 and 2027. The clock applies the 16:00 Halifax cutoff using local time.
+- The XML is modelled on ISO 20022 for teaching. The service uses its own message namespaces and schemas. It simulates a bank and operates without a real payment network.
+
+[Wire transfer domain brief](docs/domain/wire-transfers.md) · [Teaching message examples](docs/domain/messages.md) · [MIT license](LICENSE)

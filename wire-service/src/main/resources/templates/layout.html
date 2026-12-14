@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title + ' | WireCheck'}">WireCheck</title>
+    <link rel="stylesheet" th:href="@{/wirecheck.css}">
+</head>
+<body>
+<header th:fragment="header" class="topbar">
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="shell nav">
+        <a class="brand" th:href="@{/wires}">WireCheck</a>
+        <nav th:if="${username != null}" aria-label="Main navigation">
+            <a th:href="@{/wires}" data-testid="wire-list-link">Wires</a>
+            <a th:if="${maker}" th:href="@{/wires/new}" data-testid="new-wire-link">New wire</a>
+            <a th:if="${checker}" th:href="@{/wires/approval-queue}" data-testid="approval-queue-link">Approval queue</a>
+            <a th:if="${compliance}" th:href="@{/wires/compliance-queue}" data-testid="compliance-queue-link">Compliance queue</a>
+        </nav>
+        <form th:if="${username != null}" th:action="@{/logout}" method="post" class="session">
+            <span th:text="${username}" data-testid="signed-in-user"></span>
+            <button type="submit" class="quiet" data-testid="logout">Sign out</button>
+        </form>
+    </div>
+</header>
+<footer th:fragment="footer" class="shell footer">Maritime Harbour Bank · Synthetic demo data</footer>
+<p th:fragment="fieldError(name)" th:if="${errorField == name}" th:id="${'error-' + name}"
+   class="field-error" th:attr="data-testid=${'error-' + name}" th:text="${error}"></p>
+</body>
+</html>

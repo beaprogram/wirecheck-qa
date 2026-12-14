@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${heading})}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main" class="shell">
+    <div class="page-heading">
+        <h1 data-testid="wire-list-heading" th:text="${heading}">Wires</h1>
+        <a th:if="${maker}" class="button" th:href="@{/wires/new}" data-testid="create-wire">New wire</a>
+    </div>
+    <form th:unless="${queue}" th:action="@{/wires}" method="get" class="filters">
+        <label for="status">Status</label>
+        <select id="status" name="status" data-testid="status-filter">
+            <option value="">All statuses</option>
+            <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${s.name()}" th:selected="${s == status}"></option>
+        </select>
+        <button type="submit" class="quiet" data-testid="apply-filters">Apply filter</button>
+    </form>
+    <p th:if="${rows.isEmpty()}" class="card" data-testid="empty-wires">No wires match this view.</p>
+    <div class="table-wrap" th:unless="${rows.isEmpty()}">
+        <table data-testid="wire-table">
+            <thead><tr><th scope="col">Reference</th><th scope="col">Creditor</th><th scope="col">Amount</th>
+                <th scope="col">Value date</th><th scope="col">Status</th></tr></thead>
+            <tbody>
+            <tr th:each="wire : ${rows}" data-testid="wire-row">
+                <th scope="row"><a th:href="@{/wires/{id}(id=${wire.id})}" th:text="${wire.endToEndId}" data-testid="wire-detail-link"></a></th>
+                <td th:text="${wire.creditorName}"></td>
+                <td th:text="${wire.currency + ' ' + wire.amount}"></td>
+                <td th:text="${wire.valueDate}"></td>
+                <td><span class="status" th:text="${wire.status}"></span></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+    <nav class="pagination" aria-label="Wire pages">
+        <a th:if="${page > 0}" th:href="@{${listPath}(page=${page - 1},status=${queue ? null : status})}" data-testid="previous-page">Previous</a>
+        <span th:text="${'Page ' + (page + 1)}" data-testid="page-number">Page 1</span>
+        <a th:if="${hasNext}" th:href="@{${listPath}(page=${page + 1},status=${queue ? null : status})}" data-testid="next-page">Next</a>
+    </nav>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

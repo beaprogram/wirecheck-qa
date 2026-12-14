@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Sign in')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main" class="shell narrow">
+    <section class="card">
+        <h1>Sign in</h1>
+        <p class="muted">Use a Maritime Harbour Bank demo account.</p>
+        <p th:if="${param.error}" role="alert" class="alert" data-testid="login-error">The username or password was incorrect.</p>
+        <p th:if="${param.logout}" role="status">You signed out.</p>
+        <form th:action="@{/login}" method="post" class="stack">
+            <label for="username">Username</label>
+            <input id="username" name="username" data-testid="login-username" autocomplete="username" required>
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" data-testid="login-password" autocomplete="current-password" required>
+            <button type="submit" data-testid="login-submit">Sign in</button>
+        </form>
+    </section>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

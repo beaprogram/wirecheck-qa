@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:wc="urn:wirecheck:teaching:pacs.004"
+           targetNamespace="urn:wirecheck:teaching:pacs.004" elementFormDefault="qualified">
+  <xs:simpleType name="Reference">
+    <xs:restriction base="xs:token"><xs:minLength value="1"/><xs:maxLength value="35"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Currency">
+    <xs:restriction base="xs:string"><xs:enumeration value="CAD"/><xs:enumeration value="USD"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="ReturnedValue">
+    <xs:restriction base="xs:decimal"><xs:minExclusive value="0"/><xs:fractionDigits value="2"/><xs:totalDigits value="19"/></xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="Amount">
+    <xs:simpleContent><xs:extension base="wc:ReturnedValue">
+      <xs:attribute name="Ccy" type="wc:Currency" use="required"/>
+    </xs:extension></xs:simpleContent>
+  </xs:complexType>
+  <xs:element name="Document">
+    <xs:complexType><xs:sequence>
+      <xs:element name="PmtRtr"><xs:complexType><xs:sequence>
+        <xs:element name="OrgnlMsgId" type="wc:Reference"/>
+        <xs:element name="OrgnlEndToEndId" type="wc:Reference"/>
+        <xs:element name="RtrdIntrBkSttlmAmt" type="wc:Amount"/>
+        <xs:element name="ReturnReason" type="wc:Reference"/>
+      </xs:sequence></xs:complexType></xs:element>
+    </xs:sequence></xs:complexType>
+  </xs:element>
+</xs:schema>

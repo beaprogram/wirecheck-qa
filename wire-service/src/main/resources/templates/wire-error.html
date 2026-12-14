@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Wire unavailable')}"></head>
+<body>
+<main id="main" class="shell narrow">
+    <h1>Wire unavailable</h1>
+    <p role="alert" th:text="${error}"></p>
+    <a th:href="@{/wires}">Return to wires</a>
+</main>
+</body>
+</html>

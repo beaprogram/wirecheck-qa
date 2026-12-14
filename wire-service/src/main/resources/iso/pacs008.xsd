@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:wc="urn:wirecheck:teaching:pacs.008"
+           targetNamespace="urn:wirecheck:teaching:pacs.008" elementFormDefault="qualified">
+  <xs:simpleType name="Reference">
+    <xs:restriction base="xs:string"><xs:minLength value="1"/><xs:maxLength value="35"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Currency">
+    <xs:restriction base="xs:string"><xs:enumeration value="CAD"/><xs:enumeration value="USD"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Value">
+    <xs:restriction base="xs:decimal"><xs:minExclusive value="0"/><xs:fractionDigits value="2"/></xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="Amount">
+    <xs:simpleContent><xs:extension base="wc:Value"><xs:attribute name="Ccy" type="wc:Currency" use="required"/></xs:extension></xs:simpleContent>
+  </xs:complexType>
+  <xs:complexType name="Party">
+    <xs:sequence><xs:element name="Nm" type="xs:string"/><xs:element name="Acct" type="xs:string"/></xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="DomesticAgent">
+    <xs:sequence>
+      <xs:element name="Institution" type="xs:string"/>
+      <xs:element name="Transit" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="CreditorAgent">
+    <xs:choice>
+      <xs:sequence>
+        <xs:element name="Institution" type="xs:string"/>
+        <xs:element name="Transit" type="xs:string"/>
+      </xs:sequence>
+      <xs:element name="BICFI" type="xs:string"/>
+    </xs:choice>
+  </xs:complexType>
+  <xs:element name="Document">
+    <xs:complexType><xs:sequence>
+      <xs:element name="FIToFICstmrCdtTrf"><xs:complexType><xs:sequence>
+        <xs:element name="GrpHdr"><xs:complexType><xs:sequence>
+          <xs:element name="MsgId" type="wc:Reference"/>
+          <xs:element name="CreDtTm" type="xs:dateTime"/>
+        </xs:sequence></xs:complexType></xs:element>
+        <xs:element name="CdtTrfTxInf"><xs:complexType><xs:sequence>
+          <xs:element name="EndToEndId" type="wc:Reference"/>
+          <xs:element name="IntrBkSttlmAmt" type="wc:Amount"/>
+          <xs:element name="IntrBkSttlmDt" type="xs:date"/>
+          <xs:element name="Dbtr" type="wc:Party"/>
+          <xs:element name="DbtrAgt" type="wc:DomesticAgent"/>
+          <xs:element name="Cdtr" type="wc:Party"/>
+          <xs:element name="CdtrAgt" type="wc:CreditorAgent"/>
+          <xs:element name="Purpose" type="xs:string"/>
+        </xs:sequence></xs:complexType></xs:element>
+      </xs:sequence></xs:complexType></xs:element>
+    </xs:sequence></xs:complexType>
+  </xs:element>
+</xs:schema>

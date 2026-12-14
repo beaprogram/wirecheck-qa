@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:wc="urn:wirecheck:teaching:pacs.002"
+           targetNamespace="urn:wirecheck:teaching:pacs.002" elementFormDefault="qualified">
+  <xs:simpleType name="Reference">
+    <xs:restriction base="xs:token"><xs:minLength value="1"/><xs:maxLength value="35"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Status">
+    <xs:restriction base="xs:string"><xs:enumeration value="ACSC"/><xs:enumeration value="RJCT"/></xs:restriction>
+  </xs:simpleType>
+  <xs:element name="Document">
+    <xs:complexType><xs:sequence>
+      <xs:element name="FIToFIPmtStsRpt"><xs:complexType><xs:sequence>
+        <xs:element name="OrgnlMsgId" type="wc:Reference"/>
+        <xs:element name="OrgnlEndToEndId" type="wc:Reference"/>
+        <xs:element name="TxSts" type="wc:Status"/>
+      </xs:sequence></xs:complexType></xs:element>
+    </xs:sequence></xs:complexType>
+  </xs:element>
+</xs:schema>

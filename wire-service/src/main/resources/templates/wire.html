@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Wire detail')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main" class="shell">
+    <a th:href="@{/wires}">All wires</a>
+    <div class="page-heading">
+        <h1>Wire detail</h1>
+        <span class="status" data-testid="wire-status" th:text="${wire.status}"></span>
+    </div>
+    <p th:if="${error != null}" class="alert" role="alert" th:text="${error}" data-testid="wire-action-error"></p>
+    <div class="detail-grid">
+        <section class="card">
+            <h2>Transfer</h2>
+            <dl>
+                <dt>Creditor</dt><dd th:text="${wire.creditorName}"></dd>
+                <dt>Amount</dt><dd th:text="${wire.currency + ' ' + wire.amount}"></dd>
+                <dt>Value date</dt><dd th:text="${wire.valueDate}" data-testid="value-date"></dd>
+                <dt>Purpose</dt><dd th:text="${wire.purpose}"></dd>
+                <dt>End-to-end ID</dt><dd th:text="${wire.endToEndId}"></dd>
+                <dt>Creator</dt><dd th:text="${wire.createdBy}"></dd>
+                <th:block th:if="${wire.approvedBy != null}">
+                    <dt>Approved by</dt><dd th:text="${wire.approvedBy}" data-testid="approved-by"></dd>
+                </th:block>
+            </dl>
+            <p th:if="${!wire.flags.isEmpty()}" class="alert" data-testid="duplicate-flag"
+               th:text="${wire.duplicateConfirmed ? 'Suspected duplicate confirmed' : 'Suspected duplicate requires confirmation'}"></p>
+            <div class="actions">
+                <form th:if="${maker && username == wire.createdBy && !wire.flags.isEmpty() && !wire.duplicateConfirmed && (wire.status.name() == 'VALIDATED' || wire.status.name() == 'ON_HOLD')}"
+                      th:action="@{/wires/{id}/confirm-duplicate(id=${wire.id})}" method="post">
+                    <button type="submit" data-testid="confirm-duplicate">Confirm duplicate</button>
+                </form>
+                <form th:if="${checker && wire.status.name() == 'PENDING_APPROVAL' && username != wire.createdBy}"
+                      th:action="@{/wires/{id}/approve(id=${wire.id})}" method="post">
+                    <button type="submit" data-testid="approve-wire">Approve wire</button>
+                </form>
+                <form th:if="${checker && (wire.status.name() == 'PENDING_APPROVAL' || wire.status.name() == 'VALIDATED')}"
+                      th:action="@{/wires/{id}/reject(id=${wire.id})}" method="post">
+                    <button type="submit" class="quiet" data-testid="reject-wire">Reject wire</button>
+                </form>
+                <form th:if="${checker && wire.status.name() == 'APPROVED'}"
+                      th:action="@{/wires/{id}/release(id=${wire.id})}" method="post">
+                    <button type="submit" data-testid="release-wire">Release wire</button>
+                </form>
+            </div>
+            <form class="stack" th:if="${compliance && wire.status.name() == 'ON_HOLD'}"
+                  th:action="@{/wires/{id}/compliance-decision(id=${wire.id})}" method="post">
+                <label for="review-reason">Review reason</label>
+                <textarea id="review-reason" name="reason" data-testid="compliance-reason" maxlength="250" required></textarea>
+                <div class="actions">
+                    <button type="submit" name="clear" value="true" data-testid="clear-hold">Clear hold</button>
+                    <button type="submit" name="clear" value="false" class="quiet" data-testid="reject-hold">Reject wire</button>
+                </div>
+            </form>
+        </section>
+        <section class="card">
+            <h2>Activity</h2>
+            <ol class="timeline" data-testid="events-timeline">
+                <li th:each="event : ${audit}" data-testid="wire-event">
+                    <b th:text="${event.toStatus()}"></b>
+                    <span th:text="${event.reason()}"></span>
+                    <small th:text="${event.actor() + ' · ' + event.timestamp()}"></small>
+                </li>
+            </ol>
+        </section>
+    </div>
+    <section class="card message" th:if="${message != null}">
+        <h2>Credit transfer XML</h2>
+        <pre data-testid="pacs008-xml" th:text="${message}"></pre>
+    </section>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

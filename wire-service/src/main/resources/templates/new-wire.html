@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('New wire')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="main" class="shell form-shell">
+    <h1>New wire</h1>
+    <nav class="tabs" aria-label="Wire routing">
+        <a th:href="@{/wires/new(route='domestic')}" th:attr="aria-current=${international ? null : 'page'}"
+           data-testid="domestic-tab">Domestic</a>
+        <a th:href="@{/wires/new(route='international')}" th:attr="aria-current=${international ? 'page' : null}"
+           data-testid="international-tab">International</a>
+    </nav>
+    <p th:if="${error != null}" class="alert" role="alert" data-testid="form-error" th:text="${error}"></p>
+    <form class="card wire-form" th:action="@{/wires}" method="post" data-testid="new-wire-form">
+        <input type="hidden" name="route" th:value="${international ? 'international' : 'domestic'}">
+        <input type="hidden" name="idempotencyKey" th:value="${key}">
+        <div class="field full">
+            <label for="debtorAccountId">Debtor account</label>
+            <select id="debtorAccountId" name="debtorAccountId" data-testid="debtor-account" aria-required="true"
+                    th:attr="aria-invalid=${errorField == 'debtorAccountId'},aria-describedby=${errorField == 'debtorAccountId' ? 'error-debtorAccountId' : null}">
+                <option value="">Choose an account</option>
+                <option th:each="acct : ${accounts}" th:value="${acct.id()}" th:selected="${fields['debtorAccountId'] == acct.id().toString()}"
+                        th:text="${acct.holderName() + ' · ' + acct.currency()}"></option>
+            </select>
+            <p th:replace="~{layout :: fieldError('debtorAccountId')}"></p>
+        </div>
+        <div class="field full">
+            <label for="creditorName">Creditor name</label>
+            <input id="creditorName" name="creditorName" data-testid="creditor-name" th:value="${fields['creditorName']}"
+                   th:attr="aria-invalid=${errorField == 'creditorName'},aria-describedby=${errorField == 'creditorName' ? 'error-creditorName' : null}"
+                   aria-required="true" maxlength="140">
+            <p th:replace="~{layout :: fieldError('creditorName')}"></p>
+        </div>
+        <div class="field" th:unless="${international}">
+            <label for="creditorInstitution">Institution number</label>
+            <input id="creditorInstitution" name="creditorInstitution" data-testid="creditor-institution" th:value="${fields['creditorInstitution']}"
+                   th:attr="aria-invalid=${errorField == 'creditorInstitution'},aria-describedby=${errorField == 'creditorInstitution' ? 'error-creditorInstitution' : null}"
+                   inputmode="numeric" aria-required="true" maxlength="3">
+            <p th:replace="~{layout :: fieldError('creditorInstitution')}"></p>
+        </div>
+        <div class="field" th:unless="${international}">
+            <label for="creditorTransit">Transit number</label>
+            <input id="creditorTransit" name="creditorTransit" data-testid="creditor-transit" th:value="${fields['creditorTransit']}"
+                   th:attr="aria-invalid=${errorField == 'creditorTransit'},aria-describedby=${errorField == 'creditorTransit' ? 'error-creditorTransit' : null}"
+                   inputmode="numeric" aria-required="true" maxlength="5">
+            <p th:replace="~{layout :: fieldError('creditorTransit')}"></p>
+        </div>
+        <div class="field" th:if="${international}">
+            <label for="creditorBic">BIC</label>
+            <input id="creditorBic" name="creditorBic" data-testid="creditor-bic" th:value="${fields['creditorBic']}"
+                   th:attr="aria-invalid=${errorField == 'creditorBic'},aria-describedby=${errorField == 'creditorBic' ? 'error-creditorBic' : null}"
+                   aria-required="true" maxlength="11">
+            <p th:replace="~{layout :: fieldError('creditorBic')}"></p>
+        </div>
+        <div class="field" th:if="${international}">
+            <label for="creditorIban">IBAN</label>
+            <input id="creditorIban" name="creditorIban" data-testid="creditor-iban" th:value="${fields['creditorIban']}"
+                   th:attr="aria-invalid=${errorField == 'creditorIban'},aria-describedby=${errorField == 'creditorIban' ? 'error-creditorIban' : null}"
+                   maxlength="42">
+            <p th:replace="~{layout :: fieldError('creditorIban')}"></p>
+        </div>
+        <div class="field full">
+            <label for="creditorAccount" th:text="${international ? 'Account number (use if no IBAN)' : 'Account number'}"></label>
+            <input id="creditorAccount" name="creditorAccount" data-testid="creditor-account" th:value="${fields['creditorAccount']}"
+                   th:attr="aria-invalid=${errorField == 'creditorAccount'},aria-describedby=${errorField == 'creditorAccount' ? 'error-creditorAccount' : null}"
+                   maxlength="34">
+            <p th:replace="~{layout :: fieldError('creditorAccount')}"></p>
+        </div>
+        <div class="field">
+            <label for="amount">Amount</label>
+            <input id="amount" name="amount" data-testid="wire-amount" th:value="${fields['amount']}"
+                   th:attr="aria-invalid=${errorField == 'amount'},aria-describedby=${errorField == 'amount' ? 'error-amount' : null}"
+                   inputmode="decimal" aria-required="true" maxlength="24">
+            <p th:replace="~{layout :: fieldError('amount')}"></p>
+        </div>
+        <div class="field">
+            <label for="currency">Currency</label>
+            <select id="currency" name="currency" data-testid="wire-currency">
+                <option value="CAD" th:selected="${fields['currency'] == 'CAD'}">CAD</option>
+                <option value="USD" th:selected="${fields['currency'] == 'USD'}">USD</option>
+            </select>
+            <p th:replace="~{layout :: fieldError('currency')}"></p>
+        </div>
+        <div class="field full">
+            <label for="purpose">Purpose</label>
+            <input id="purpose" name="purpose" data-testid="wire-purpose" th:value="${fields['purpose']}"
+                   th:attr="aria-invalid=${errorField == 'purpose'},aria-describedby=${errorField == 'purpose' ? 'error-purpose' : null}"
+                   aria-required="true" maxlength="140">
+            <p th:replace="~{layout :: fieldError('purpose')}"></p>
+        </div>
+        <div class="full"><button type="submit" data-testid="submit-wire">Submit wire</button></div>
+    </form>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>
