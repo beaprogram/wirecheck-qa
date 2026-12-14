@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": [
+      "id",
+      "fromStatus",
+      "toStatus",
+      "actor",
+      "reason",
+      "timestamp"
+    ],
+    "properties": {
+      "id": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "fromStatus": {
+        "enum": [
+          null,
+          "RECEIVED",
+          "VALIDATED",
+          "PENDING_APPROVAL",
+          "APPROVED",
+          "RELEASED",
+          "SETTLED",
+          "REJECTED",
+          "ON_HOLD",
+          "RETURNED"
+        ]
+      },
+      "toStatus": {
+        "enum": [
+          "RECEIVED",
+          "VALIDATED",
+          "PENDING_APPROVAL",
+          "APPROVED",
+          "RELEASED",
+          "SETTLED",
+          "REJECTED",
+          "ON_HOLD",
+          "RETURNED"
+        ]
+      },
+      "actor": {
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      },
+      "timestamp": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "additionalProperties": true
+  }
+}

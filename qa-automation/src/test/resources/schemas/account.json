@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "required": [
+    "id",
+    "institution",
+    "transit",
+    "accountNumber",
+    "holderName",
+    "currency",
+    "availableBalance",
+    "reservedBalance",
+    "status"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+    },
+    "institution": {
+      "type": "string",
+      "pattern": "^[0-9]{3}$"
+    },
+    "transit": {
+      "type": "string",
+      "pattern": "^[0-9]{5}$"
+    },
+    "accountNumber": {
+      "type": "string"
+    },
+    "holderName": {
+      "type": "string"
+    },
+    "currency": {
+      "type": "string",
+      "enum": [
+        "CAD",
+        "USD"
+      ]
+    },
+    "availableBalance": {
+      "type": "number",
+      "minimum": 0
+    },
+    "reservedBalance": {
+      "type": "number",
+      "minimum": 0
+    },
+    "status": {
+      "enum": [
+        "ACTIVE",
+        "FROZEN"
+      ]
+    }
+  },
+  "additionalProperties": true
+}

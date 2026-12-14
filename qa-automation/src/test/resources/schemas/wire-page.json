@@ -1,0 +1,183 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "required": [
+    "items",
+    "page",
+    "size",
+    "hasNext"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/wire"
+      }
+    },
+    "page": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "hasNext": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": true,
+  "definitions": {
+    "wire": {
+      "type": "object",
+      "required": [
+        "id",
+        "messageId",
+        "endToEndId",
+        "debtorAccountId",
+        "creditorName",
+        "creditorInstitution",
+        "creditorTransit",
+        "creditorAccount",
+        "creditorBic",
+        "creditorIban",
+        "amount",
+        "currency",
+        "purpose",
+        "valueDate",
+        "status",
+        "flags",
+        "duplicateConfirmed",
+        "createdBy",
+        "approvedBy",
+        "createdAt",
+        "updatedAt",
+        "version",
+        "messageAvailable"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        },
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 35
+        },
+        "endToEndId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 35
+        },
+        "debtorAccountId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+        },
+        "creditorName": {
+          "type": "string"
+        },
+        "creditorInstitution": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "creditorTransit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "creditorAccount": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "creditorBic": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "creditorIban": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "amount": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMinimum": true,
+          "maximum": 1000000
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "CAD",
+            "USD"
+          ]
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "valueDate": {
+          "type": "string",
+          "format": "date"
+        },
+        "status": {
+          "enum": [
+            "RECEIVED",
+            "VALIDATED",
+            "PENDING_APPROVAL",
+            "APPROVED",
+            "RELEASED",
+            "SETTLED",
+            "REJECTED",
+            "ON_HOLD",
+            "RETURNED"
+          ]
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "DUPLICATE_SUSPECTED"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "duplicateConfirmed": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "approvedBy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "messageAvailable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

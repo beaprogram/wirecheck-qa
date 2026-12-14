@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+groups=${1:-api}
+case "$groups" in api|smoke|regression) ;; *) printf '%s\n' 'Choose api, smoke, or regression.' >&2; exit 2 ;; esac
+mkdir -p .local
+run=$(mktemp -d "$PWD/.local/api-$groups.XXXXXXXX")
+container=wirecheck-qa-${run##*.}
+app_pid=
+container_id=
+cleanup() {
+    if [[ -n "$app_pid" ]]; then
+        kill "$app_pid" 2>/dev/null || true
+        wait "$app_pid" 2>/dev/null || true
+    fi
+    if [[ -n "$container_id" ]]; then docker rm -f -v "$container_id" >/dev/null 2>&1 || true; fi
+    printf 'Evidence saved in %s\n' "$run"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+export WIRECHECK_QA_KEY="$(openssl rand -hex 24)"
+export WIRECHECK_DUAL_PASSWORD="$(openssl rand -hex 24)"
+export WIRECHECK_MAKER_USERNAME=maker WIRECHECK_CHECKER_USERNAME=checker WIRECHECK_COMPLIANCE_USERNAME=compliance
+export WIRECHECK_DUAL_USERNAME=qa-dual
+# These are the published synthetic credentials from the Flyway demo fixtures.
+export WIRECHECK_MAKER_PASSWORD='WireCheck-Demo-Only!'
+export WIRECHECK_CHECKER_PASSWORD="$WIRECHECK_MAKER_PASSWORD" WIRECHECK_COMPLIANCE_PASSWORD="$WIRECHECK_MAKER_PASSWORD"
+
+container_id=$(docker run -d --name "$container" -e POSTGRES_PASSWORD -e POSTGRES_DB=wirecheck_qa     -p 127.0.0.1::5432 postgres:16.16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a)
+printf '%s\n' "$container_id" > "$run/container-id"
+db_port=$(docker inspect -f '{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostPort}}' "$container")
+
+./mvnw -B -pl wire-service test-compile dependency:build-classpath     -DincludeScope=test -Dmdep.outputFile="$run/classpath" > "$run/compile.log" 2>&1 || { tail -35 "$run/compile.log"; exit 1; }
+export SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:$db_port/wirecheck_qa"
+export SPRING_DATASOURCE_USERNAME=postgres SPRING_DATASOURCE_PASSWORD="$POSTGRES_PASSWORD"
+for ((i=0; i<30; i++)); do
+    if docker exec "$container" pg_isready -h 127.0.0.1 -q; then break; fi
+    sleep 1
+done
+docker exec "$container" pg_isready -h 127.0.0.1 -q
+java_bin=${JAVA_HOME:+$JAVA_HOME/bin/}java
+"$java_bin" -cp "wire-service/target/test-classes:wire-service/target/classes:$(<"$run/classpath")"     com.wirecheck.QaApplication --spring.profiles.active=qa --server.address=127.0.0.1 --server.port=0     > "$run/app.log" 2>&1 &
+app_pid=$!
+
+port=
+for ((i=0; i<45; i++)); do
+    port=$(sed -n 's/^WIRECHECK_QA_PORT=//p' "$run/app.log" | tail -1)
+    if [[ "$port" =~ ^[0-9]+$ ]]; then break; fi
+    if ! kill -0 "$app_pid" 2>/dev/null; then tail -35 "$run/app.log"; exit 1; fi
+    sleep 1
+done
+if [[ ! "$port" =~ ^[0-9]+$ ]]; then tail -35 "$run/app.log"; exit 1; fi
+export BASE_URL="http://127.0.0.1:$port"
+./mvnw -B -pl qa-automation -Papi-tests "-Dgroups=$groups"     "-Dwirecheck.api.reports=$run/reports" test | tee "$run/maven.log"
