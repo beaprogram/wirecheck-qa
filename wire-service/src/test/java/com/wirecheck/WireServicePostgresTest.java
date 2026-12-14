@@ -1,0 +1,415 @@
+package com.wirecheck;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.HashSet;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import static com.wirecheck.DomainRulesTest.problem;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Testcontainers
+class WireServicePostgresTest {
+    private static final String PASSWORD = "WireCheck-Demo-Only!";
+    private static final String WIRES = "/api/v1/wires";
+    private static final Instant BASE_TIME = Instant.parse("2026-07-02T18:59:59Z");
+    private static final AtomicInteger ACCOUNT_NUMBER = new AtomicInteger(900000);
+    @Container
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16.16");
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry properties) {
+        properties.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        properties.add("spring.datasource.username", POSTGRES::getUsername);
+        properties.add("spring.datasource.password", POSTGRES::getPassword);
+    }
+
+    @Autowired MockMvc http;
+    @Autowired ObjectMapper json;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired WireService service;
+    @Autowired WireStore store;
+    @Autowired MutableClock clock;
+
+    @BeforeEach
+    void setTime() {
+        clock.set(BASE_TIME);
+    }
+
+    @Test
+    void appliesMigrationsSeedsCredentialsAndProtectsAuditRows() throws Exception {
+        assertThat(jdbc.queryForObject("SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1", String.class))
+                .isEqualTo("2");
+        assertThat(jdbc.queryForObject("SHOW server_version_num", Integer.class)).isBetween(160000, 169999);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_users WHERE password_hash LIKE '$2%'", Integer.class)).isEqualTo(3);
+        assertThat(store.isHoliday(java.time.LocalDate.parse("2027-12-28"))).isTrue();
+        http.perform(get("/actuator/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
+        http.perform(formLogin("/login").user("maker").password(PASSWORD)).andExpect(redirectedUrl("/wires"));
+        WireView wire = created(payment(account("100.00"), "1.00", "Fixture recipient", "0002"));
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM wire_events WHERE wire_id = ?", wire.id()))
+                .hasStackTraceContaining("wire_events is append-only");
+    }
+
+    @Test
+    void runsThroughSettlementAndReturnWithAnExactlyOnceCredit() throws Exception {
+        UUID account = account("30000.00");
+        WireView wire = created(payment(account, "10000.00", "Fixture <creditor>", "0003"));
+        assertThat(wire.status()).isEqualTo(WireStatus.APPROVED);
+        assertThat(wire.valueDate().toString()).isEqualTo("2026-07-02");
+        balances(account, "20000.00", "10000.00");
+        http.perform(get(WIRES + "/" + wire.id() + "/pacs008").with(httpBasic("checker", PASSWORD)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PACS008_UNAVAILABLE"));
+        action(wire.id(), "release", "checker").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("RELEASED"));
+        balances(account, "20000.00", "0.00");
+        http.perform(get(WIRES + "/" + wire.id() + "/pacs008").with(httpBasic("checker", PASSWORD)))
+                .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML))
+                .andExpect(content().string(containsString("Fixture &lt;creditor&gt;")));
+        inbound("pacs002", WireXmlTest.statusMessage(wire.messageId(), wire.endToEndId(), "ACSC"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SETTLED"));
+        inbound("pacs004", WireXmlTest.returnMessage(wire.messageId(), wire.endToEndId(), "10000.01", "CAD"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RETURN_AMOUNT_MISMATCH"));
+        String returned = WireXmlTest.returnMessage(wire.messageId(), wire.endToEndId(), "10000.00", "CAD");
+        inbound("pacs004", returned).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("RETURNED"));
+        inbound("pacs004", returned).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("RETURNED"));
+        balances(account, "30000.00", "0.00");
+        http.perform(get(WIRES + "/" + wire.id() + "/events").with(httpBasic("checker", PASSWORD)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(6))
+                .andExpect(jsonPath("$[5].toStatus").value("RETURNED"));
+        http.perform(get("/api/v1/accounts/" + account).with(httpBasic("checker", PASSWORD)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.availableBalance").value(30000));
+    }
+
+    @Test
+    void separatesCheckerApprovalAndRejectsAStaleVersion() throws Exception {
+        UUID account = account("30000.00");
+        WireView pending = created(payment(account, "10000.01", "Fixture Approval", "0004"));
+        assertThat(pending.status()).isEqualTo(WireStatus.PENDING_APPROVAL);
+        balances(account, "30000.00", "0.00");
+        Wire stale = service.get(pending.id());
+        action(pending.id(), "approve", "maker").andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        problem("SELF_APPROVAL", () -> service.approve(pending.id(), "maker"));
+        action(pending.id(), "release", "checker").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVALID_TRANSITION"));
+        action(pending.id(), "approve", "checker").andExpect(status().isOk()).andExpect(jsonPath("$.approvedBy").value("checker"));
+        problem("CONCURRENT_MODIFICATION", () -> store.updateState(stale, WireStatus.APPROVED, null, "checker", false, null, BASE_TIME));
+        balances(account, "19999.99", "10000.01");
+    }
+
+    @Test
+    void concurrentCheckersCanReserveOnlyOnce() throws Exception {
+        UUID account = account("30000.00");
+        WireView pending = created(payment(account, "11000.00", "Fixture Race", "0005"));
+        var start = new CountDownLatch(1);
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            var first = threads.submit(() -> approveAfter(start, pending.id()));
+            var second = threads.submit(() -> approveAfter(start, pending.id()));
+            start.countDown();
+            assertThat(new int[]{first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)})
+                    .containsExactlyInAnyOrder(200, 409);
+        }
+        balances(account, "19000.00", "11000.00");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM wire_events WHERE wire_id=? AND to_status='APPROVED'",
+                Integer.class, pending.id())).isEqualTo(1);
+    }
+
+    @Test
+    void approvalRollsBackWhenLaterActivityConsumesAvailableFunds() throws Exception {
+        UUID account = account("11000.00");
+        WireView pending = created(payment(account, "10000.01", "Fixture Unfunded Approval", "0006"));
+        created(payment(account, "1500.00", "Fixture First Reserve", "0007"));
+        action(pending.id(), "approve", "checker").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_FUNDS"));
+        Wire unchanged = service.get(pending.id());
+        assertThat(unchanged.status()).isEqualTo(WireStatus.PENDING_APPROVAL);
+        assertThat(unchanged.version()).isEqualTo(pending.version());
+        balances(account, "9500.00", "1500.00");
+    }
+
+    @Test
+    void keysReplayEquivalentRequestsAndRejectChangedRequests() throws Exception {
+        UUID account = account("100.00");
+        String key = UUID.randomUUID().toString();
+        WireRequest request = payment(account, "7.00", "Fixture Idempotent", "0008");
+        var first = submit(key, request).andExpect(status().isCreated()).andReturn();
+        WireView created = view(first);
+        assertThat(first.getResponse().getHeader("Location")).isEqualTo(WIRES + "/" + created.id());
+        submit(key, payment(account, "7", "Fixture Idempotent", "0008")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(created.id().toString()));
+        submit(key, payment(account, "8.00", "Fixture Idempotent", "0008")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
+        submit(key, payment(account, "0", "Fixture Idempotent", "0008")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
+        balances(account, "93.00", "7.00");
+        assertThat(service.events(created.id())).hasSize(3);
+    }
+
+    @Test
+    void concurrentIdenticalSubmissionsProduceOneWire() throws Exception {
+        UUID account = account("100.00");
+        String key = UUID.randomUUID().toString();
+        WireRequest request = payment(account, "3.00", "Fixture Retry Race", "0009");
+        var start = new CountDownLatch(1);
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            var one = threads.submit(() -> { start.await(); return submit(key, request).andReturn(); });
+            var two = threads.submit(() -> { start.await(); return submit(key, request).andReturn(); });
+            start.countDown();
+            MvcResult a = one.get(15, TimeUnit.SECONDS);
+            MvcResult b = two.get(15, TimeUnit.SECONDS);
+            assertThat(new int[]{a.getResponse().getStatus(), b.getResponse().getStatus()}).containsExactlyInAnyOrder(200, 201);
+            assertThat(view(a).id()).isEqualTo(view(b).id());
+        }
+        balances(account, "97.00", "3.00");
+    }
+
+    @Test
+    void duplicatesRequireConfirmationAndExpireAfterTheWindow() throws Exception {
+        UUID account = account("100.00");
+        WireRequest request = payment(account, "12.00", "Fixture Duplicate", "0010");
+        created(request);
+        clock.set(BASE_TIME.plusSeconds(86400));
+        WireView suspected = created(request);
+        assertThat(suspected.status()).isEqualTo(WireStatus.VALIDATED);
+        assertThat(suspected.flags()).containsExactly("DUPLICATE_SUSPECTED");
+        balances(account, "88.00", "12.00");
+        action(suspected.id(), "release", "checker").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_SUSPECTED"));
+        action(suspected.id(), "confirm-duplicate", "maker").andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+        clock.set(BASE_TIME.plusSeconds(2 * 86400 + 1));
+        assertThat(created(request).flags()).isEmpty();
+        balances(account, "64.00", "36.00");
+    }
+
+    @Test
+    void complianceClearancePreservesDualApprovalAndCanRejectHeldWires() throws Exception {
+        UUID account = account("40000.00");
+        WireView held = created(payment(account, "11000.00", "fIXTURE SCREENING match", "0011"));
+        assertThat(held.status()).isEqualTo(WireStatus.ON_HOLD);
+        balances(account, "40000.00", "0.00");
+        http.perform(get("/wires/compliance-queue").with(user("compliance").roles("COMPLIANCE")))
+                .andExpect(status().isOk()).andExpect(content().string(containsString(held.endToEndId())));
+        action(held.id(), "release", "checker").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVALID_TRANSITION"));
+        decision(held.id(), true).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING_APPROVAL"));
+        action(held.id(), "approve", "checker").andExpect(status().isOk());
+        WireView secondHold = created(payment(account, "1.00", "Fixture Screening Match", "0012"));
+        decision(secondHold.id(), false).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+        balances(account, "29000.00", "11000.00");
+    }
+
+    @Test
+    void handlesStatusRejectionsAndProtectsOriginalReferences() throws Exception {
+        UUID account = account("20.00");
+        WireView created = created(payment(account, "10.00", "Fixture Rejection", "0013"));
+        action(created.id(), "release", "checker").andExpect(status().isOk());
+        inbound("pacs002", WireXmlTest.statusMessage(created.messageId(), "wrong-reference", "RJCT"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORIGINAL_REFERENCE_MISMATCH"));
+        String rejected = WireXmlTest.statusMessage(created.messageId(), created.endToEndId(), "RJCT");
+        inbound("pacs002", rejected).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+        inbound("pacs002", rejected).andExpect(status().isOk());
+        balances(account, "20.00", "0.00");
+    }
+
+    @Test
+    void releasesAnInternationalWireWithoutDomesticRoutingFields() throws Exception {
+        UUID usd = UUID.fromString("00000000-0000-4000-8000-000000000102");
+        WireView wire = created(new WireRequest(usd, "Fixture International", null, null, null,
+                "MHBXZZ00", "GB56ZZZZ00000000000000", new BigDecimal("8.25"), "USD", "Synthetic international"));
+        action(wire.id(), "release", "checker").andExpect(status().isOk());
+        http.perform(get(WIRES + "/" + wire.id() + "/pacs008").with(httpBasic("checker", PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<BICFI>MHBXZZ00</BICFI>")))
+                .andExpect(content().string(containsString("<Acct>GB56ZZZZ00000000000000</Acct>")));
+    }
+
+    @Test
+    void checkerRejectionLeavesAPendingWiresBalanceUntouched() throws Exception {
+        UUID account = account("20000.00");
+        WireView pending = created(payment(account, "12000.00", "Fixture Manual Reject", "0017"));
+        action(pending.id(), "reject", "checker").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+        balances(account, "20000.00", "0.00");
+        assertThat(service.events(pending.id()).getLast().reason()).isEqualTo("CHECKER_REJECTED");
+    }
+
+    @Test
+    void rejectsFrozenAccountsLowFundsBadInputAndMissingCredentials() throws Exception {
+        UUID frozen = UUID.fromString("00000000-0000-4000-8000-000000000103");
+        submit(UUID.randomUUID().toString(), payment(frozen, "1", "Fixture Frozen", "0014"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ACCOUNT_FROZEN"));
+        WireRequest tooLarge = payment(account("8.00"), "9.00", "Fixture Funds", "0014");
+        submit(UUID.randomUUID().toString(), tooLarge).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INSUFFICIENT_FUNDS"));
+        http.perform(post(WIRES).with(httpBasic("maker", PASSWORD)).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(tooLarge)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_IDEMPOTENCY_KEY"));
+        http.perform(get(WIRES)).andExpect(status().isUnauthorized())
+                .andExpect(header().exists("WWW-Authenticate")).andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+        http.perform(get(WIRES).param("page", "-1").with(httpBasic("maker", PASSWORD)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PAGE"));
+        http.perform(get(WIRES + "/not-a-uuid").with(httpBasic("maker", PASSWORD)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
+        inbound("pacs002", " ".repeat(WireXml.MAX_BYTES + 1)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("XML_TOO_LARGE"));
+    }
+
+    @Test
+    void rendersRoleQueuesFiltersAndStablePagination() throws Exception {
+        UUID account = account("1500000.00");
+        for (int index = 0; index <= WireStore.PAGE_SIZE; index++) {
+            service.create(UUID.randomUUID().toString(), payment(account, "11000.00", "Fixture Page", "88" + index), "maker");
+        }
+        var p0 = http.perform(get(WIRES).param("status", "PENDING_APPROVAL").with(httpBasic("checker", PASSWORD)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(WireStore.PAGE_SIZE))
+                .andExpect(jsonPath("$.hasNext").value(true)).andReturn();
+        var p1 = http.perform(get(WIRES).param("status", "PENDING_APPROVAL").param("page", "1").with(httpBasic("checker", PASSWORD)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].status").value("PENDING_APPROVAL")).andReturn();
+        var ids = new HashSet<UUID>();
+        for (var item : json.readValue(p0.getResponse().getContentAsByteArray(), WireApi.Page.class).items()) {
+            assertThat(ids.add(item.id())).isTrue();
+        }
+        for (var item : json.readValue(p1.getResponse().getContentAsByteArray(), WireApi.Page.class).items()) {
+            assertThat(ids.add(item.id())).isTrue();
+        }
+        http.perform(get("/wires/approval-queue").with(user("checker").roles("CHECKER")))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("data-testid=\"next-page\"")));
+        http.perform(get("/wires/approval-queue").with(user("maker").roles("MAKER"))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void rendersInlineFormErrorsCsrfAndDetailTimeline() throws Exception {
+        UUID account = account("125.00");
+        http.perform(get("/wires/new").param("route", "international").with(user("maker").roles("MAKER")))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("data-testid=\"creditor-bic\"")));
+        http.perform(post("/wires").with(user("maker").roles("MAKER"))).andExpect(status().isForbidden());
+        http.perform(post("/wires").with(user("maker").roles("MAKER")).with(csrf())
+                        .param("debtorAccountId", account.toString()).param("amount", "bad"))
+                .andExpect(status().isBadRequest()).andExpect(content().string(containsString("data-testid=\"error-amount\"")));
+        WireView wire = created(payment(account, "25.00", "Fixture Detail", "0015"));
+        http.perform(post("/wires/" + wire.id() + "/release").with(user("checker").roles("CHECKER")).with(csrf()))
+                .andExpect(redirectedUrl("/wires/" + wire.id()));
+        http.perform(get("/wires/" + wire.id()).with(user("checker").roles("CHECKER")))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("data-testid=\"pacs008-xml\"")))
+                .andExpect(content().string(containsString("data-testid=\"events-timeline\"")));
+        http.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/iso/pacs002'].post").exists());
+    }
+
+    @Test
+    void calculatesCutoffFromInjectedClockAndRealHolidayRows() throws Exception {
+        UUID account = account("30.00");
+        clock.set(Instant.parse("2026-12-24T20:00:00Z"));
+        assertThat(created(payment(account, "1.00", "Fixture Holiday", "0016")).valueDate().toString())
+                .isEqualTo("2026-12-29");
+    }
+
+    private int approveAfter(CountDownLatch start, UUID id) throws Exception {
+        start.await();
+        return action(id, "approve", "checker").andReturn().getResponse().getStatus();
+    }
+
+    private ResultActions decision(UUID id, boolean clear) throws Exception {
+        return http.perform(post(WIRES + "/" + id + "/compliance-decision").with(httpBasic("compliance", PASSWORD))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(new WireApi.ComplianceDecision(clear, "Synthetic review"))));
+    }
+
+    private ResultActions action(UUID id, String action, String role) throws Exception {
+        return http.perform(post(WIRES + "/" + id + "/" + action).with(httpBasic(role, PASSWORD)));
+    }
+
+    private ResultActions inbound(String type, String xml) throws Exception {
+        return http.perform(post("/api/v1/iso/" + type).with(httpBasic("compliance", PASSWORD))
+                .contentType(MediaType.APPLICATION_XML).content(xml.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private WireView created(WireRequest payment) throws Exception {
+        return view(submit(UUID.randomUUID().toString(), payment).andExpect(status().isCreated()).andReturn());
+    }
+
+    private ResultActions submit(String key, WireRequest payment) throws Exception {
+        return http.perform(post(WIRES).with(httpBasic("maker", PASSWORD)).header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(payment)));
+    }
+
+    private WireView view(MvcResult result) throws Exception {
+        return json.readValue(result.getResponse().getContentAsByteArray(), WireView.class);
+    }
+
+    private static WireRequest payment(UUID account, String amount, String creditor, String destination) {
+        return new WireRequest(account, creditor, "000", "00002", destination, null, null,
+                new BigDecimal(amount), "CAD", "Synthetic test payment");
+    }
+
+    private UUID account(String amount) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO accounts (id,institution,transit,account_number,holder_name,currency,available_balance,status)
+                VALUES (?, '000','00009',?,'MHB Test Fixture','CAD',?,'ACTIVE')
+                """, id, Integer.toString(ACCOUNT_NUMBER.incrementAndGet()), new BigDecimal(amount));
+        return id;
+    }
+
+    private void balances(UUID id, String available, String reserved) {
+        Account result = service.account(id);
+        assertThat(result.availableBalance()).isEqualByComparingTo(available);
+        assertThat(result.reservedBalance()).isEqualByComparingTo(reserved);
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class TimeConfiguration {
+        @Bean
+        @Primary
+        MutableClock testClock() {
+            return new MutableClock();
+        }
+    }
+
+    static final class MutableClock extends Clock {
+        private final AtomicReference<Instant> now = new AtomicReference<>(BASE_TIME);
+
+        void set(Instant value) { now.set(value); }
+        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+        @Override public Clock withZone(ZoneId zone) { return Clock.fixed(instant(), zone); }
+        @Override public Instant instant() { return now.get(); }
+    }
+}
