@@ -62,7 +62,7 @@ The Spring Boot parent pins the managed Spring, JDBC, Flyway, JUnit, AssertJ, an
 - A wire over `10000.00` needs an independent checker. Smaller wires can be approved automatically. Approval moves funds from available to reserved. Release consumes the reservation. A simulated rejection after release or a full return restores the debtor balance once.
 - PostgreSQL serializes submissions sharing a key and serializes duplicate checks for each debtor account. Each state update checks the stored version. The wire, balance changes, and append-only events commit together.
 - The same maker and normalized request receive the same wire on key replay. A different body on an existing key returns a conflict. The duplicate check covers the same debtor, destination, amount, and currency in the preceding 24 hours. Changing the wire purpose leaves that duplicate key unchanged.
-- Compliance clearance resumes normal processing. A checker must still approve a large wire and release approved wires. The duplicate flag has its own confirmation, independent of screening.
+- Screening runs at intake, before checker approval, and before release. Compliance clearance resumes normal processing. A checker must still approve a large wire and release approved wires. The duplicate flag has its own confirmation, independent of screening.
 - WireCheck supports CAD and USD accounts with same-currency wires. The simulated operating calendar uses federal holidays and MHB's observed dates for 2026 and 2027. The clock applies the 16:00 Halifax cutoff using local time.
 - The XML is modelled on ISO 20022 for teaching. The service uses its own message namespaces and schemas. It simulates a bank and operates without a real payment network.
 

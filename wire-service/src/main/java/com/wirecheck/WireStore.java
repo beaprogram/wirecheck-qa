@@ -61,6 +61,13 @@ class WireStore {
                 .param("name", normalizedName).query(Boolean.class).single();
     }
 
+    boolean isScreeningCleared(UUID wireId) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM wire_events WHERE wire_id = :id AND from_status = 'ON_HOLD'
+                  AND starts_with(reason, 'COMPLIANCE_CLEARED | '))
+                """).param("id", wireId).query(Boolean.class).single();
+    }
+
     Optional<Account> account(UUID id, boolean lock) {
         String sql = lock ? "SELECT * FROM accounts WHERE id = :id FOR UPDATE" : "SELECT * FROM accounts WHERE id = :id";
         return jdbc.sql(sql).param("id", id).query(WireStore::account).optional();

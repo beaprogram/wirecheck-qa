@@ -77,13 +77,7 @@ public class WireService {
         if (duplicate) {
             store.event(id, wire.status(), wire.status(), actor, "DUPLICATE_SUSPECTED", now);
         }
-        if (screening.watchlistHit(payment.creditorName())) {
-            wire = change(wire, WireStatus.ON_HOLD, wire.status(), wire.approvedBy(), false, wire.pacs008(),
-                    actor, "SANCTIONS_MATCH", now);
-        } else {
-            wire = progressValidated(wire, actor, now);
-        }
-        return new Creation(wire, false);
+        return new Creation(progressValidated(wire, actor, now), false);
     }
 
     @Transactional
@@ -94,8 +88,13 @@ public class WireService {
         }
         requireDuplicateCleared(wire);
         requireState(wire, WireStatus.PENDING_APPROVAL);
+        Instant now = clock.instant();
+        wire = screenForHold(wire, actor, now);
+        if (wire.status() == WireStatus.ON_HOLD) {
+            return wire;
+        }
         Wire approved = change(wire, WireStatus.APPROVED, null, actor, wire.duplicateConfirmed(), wire.pacs008(),
-                actor, "CHECKER_APPROVED", clock.instant());
+                actor, "CHECKER_APPROVED", now);
         store.reserve(approved);
         return approved;
     }
@@ -113,6 +112,10 @@ public class WireService {
         requireDuplicateCleared(wire);
         requireState(wire, WireStatus.APPROVED);
         Instant now = clock.instant();
+        wire = screenForHold(wire, actor, now);
+        if (wire.status() == WireStatus.ON_HOLD) {
+            return wire;
+        }
         String xml = messages.creditTransfer(wire, account(wire.payment().debtorAccountId()), now);
         Wire released = change(wire, WireStatus.RELEASED, null, wire.approvedBy(), wire.duplicateConfirmed(),
                 xml, actor, "WIRE_RELEASED", now);
@@ -228,7 +231,8 @@ public class WireService {
     }
 
     private Wire progressValidated(Wire wire, String actor, Instant now) {
-        if (wire.duplicateBlocksProcessing()) {
+        wire = screenForHold(wire, actor, now);
+        if (wire.status() == WireStatus.ON_HOLD || wire.duplicateBlocksProcessing()) {
             return wire;
         }
         if (wire.needsChecker()) {
@@ -237,6 +241,14 @@ public class WireService {
         Wire approved = move(wire, WireStatus.APPROVED, actor, "STRAIGHT_THROUGH_APPROVAL", now);
         store.reserve(approved);
         return approved;
+    }
+
+    private Wire screenForHold(Wire wire, String actor, Instant now) {
+        if (!screening.watchlistHit(wire.payment().creditorName()) || store.isScreeningCleared(wire.id())) {
+            return wire;
+        }
+        return change(wire, WireStatus.ON_HOLD, wire.status(), wire.approvedBy(), wire.duplicateConfirmed(),
+                wire.pacs008(), actor, "SANCTIONS_MATCH", now);
     }
 
     private Wire move(Wire wire, WireStatus next, String actor, String reason, Instant now) {

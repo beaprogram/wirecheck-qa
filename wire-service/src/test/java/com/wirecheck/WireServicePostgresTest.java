@@ -241,6 +241,24 @@ class WireServicePostgresTest {
     }
 
     @Test
+    void screensAgainBeforeApprovalAndReleaseAndUnwindsARejectedHold() throws Exception {
+        UUID account = account("20000.00");
+        WireView pending = created(payment(account, "11000.00", "Fixture Added Before Approval", "0018"));
+        jdbc.update("INSERT INTO sanctions_watchlist VALUES (?)", "fixture added before approval");
+        action(pending.id(), "approve", "checker").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ON_HOLD"));
+        balances(account, "20000.00", "0.00");
+        decision(pending.id(), true).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING_APPROVAL"));
+        action(pending.id(), "approve", "checker").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+
+        WireView approved = created(payment(account, "5.00", "Fixture Added Before Release", "0019"));
+        jdbc.update("INSERT INTO sanctions_watchlist VALUES (?)", "fixture added before release");
+        action(approved.id(), "release", "checker").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ON_HOLD"));
+        balances(account, "8995.00", "11005.00");
+        decision(approved.id(), false).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+        balances(account, "9000.00", "11000.00");
+    }
+
+    @Test
     void handlesStatusRejectionsAndProtectsOriginalReferences() throws Exception {
         UUID account = account("20.00");
         WireView created = created(payment(account, "10.00", "Fixture Rejection", "0013"));
