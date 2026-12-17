@@ -3,9 +3,12 @@ WORKDIR /src
 COPY pom.xml ./
 COPY wire-service/pom.xml wire-service/pom.xml
 COPY qa-automation/pom.xml qa-automation/pom.xml
-RUN mvn -B -pl wire-service -am dependency:go-offline
+# This layer holds every dependency and changes only with a pom.xml. The empty build adds what go-offline leaves out,
+# and the real build below stays offline to prove that nothing is missing.
+RUN mvn -B -ntp -pl wire-service -am org.apache.maven.plugins:maven-dependency-plugin:go-offline \
+        package -DskipTests -Dspring-boot.repackage.skip
 COPY wire-service/src wire-service/src
-RUN mvn -B -pl wire-service -am -DskipTests package
+RUN mvn -B -o -pl wire-service -am -DskipTests package
 
 FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b
 WORKDIR /app
