@@ -4,12 +4,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -19,6 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -56,7 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "wirecheck.settlement.cron=-")
 @AutoConfigureMockMvc
 @Testcontainers
 class WireServicePostgresTest {
@@ -79,6 +85,7 @@ class WireServicePostgresTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired WireService service;
     @Autowired WireStore store;
+    @Autowired BusinessCalendar calendar;
     @Autowired MutableClock clock;
 
     @BeforeEach
@@ -395,6 +402,7 @@ class WireServicePostgresTest {
     @Test
     void keepsQaFixtureRoutesOutOfTheDefaultProfileAndTheServiceJar() throws Exception {
         for (var request : List.of(post("/qa-fixtures/accounts"), post("/qa-fixtures/watchlist"),
+                post("/qa-fixtures/settlement-files/2026-07-02"),
                 put("/qa-fixtures/clock"), delete("/qa-fixtures/clock"))) {
             http.perform(request.with(user("maker").roles("MAKER")).with(csrf())
                             .header("X-WireCheck-QA-Key", "k".repeat(40))
@@ -404,6 +412,71 @@ class WireServicePostgresTest {
         // The service JAR is built from target/classes, so anything compiled to test-classes stays out of it.
         assertThat(QaApplication.class.getProtectionDomain().getCodeSource().getLocation().getPath())
                 .endsWith("/test-classes/");
+    }
+
+    @Test
+    void writesEachSettledWireOnceAndCatchesUpOnMissedNights(@TempDir Path directory) throws Exception {
+        var job = new SettlementJob(store, calendar, clock, directory);
+        UUID account = account("1000.00");
+        // Friday before and after cutoff, then Monday, which is Labour Day, and Wednesday.
+        WireView friday = settled(account, "10.00", "2026-09-04T18:59:59Z");
+        WireView late = settled(account, "20.00", "2026-09-04T19:00:00Z");
+        WireView holiday = settled(account, "30.00", "2026-09-07T15:00:00Z");
+        WireView returned = settled(account, "40.00", "2026-09-09T15:00:00Z");
+        inbound("pacs004", WireXmlTest.returnMessage(returned.messageId(), returned.endToEndId(), "40.00", "CAD")).andExpect(status().isOk());
+
+        clock.set(Instant.parse("2026-09-04T18:59:59Z"));
+        assertThatThrownBy(() -> job.write(LocalDate.parse("2026-09-04"))).isInstanceOf(IllegalArgumentException.class);
+        clock.set(Instant.parse("2026-09-05T02:00:00Z"));
+        job.write(LocalDate.parse("2026-09-04"));
+        clock.set(Instant.parse("2026-09-10T02:00:00Z"));
+        assertThatThrownBy(() -> job.write(LocalDate.parse("2026-09-07"))).isInstanceOf(IllegalArgumentException.class);
+        job.writeDueFiles();
+
+        assertThat(files(directory).keySet()).containsExactly("WIRESETL.D20260904.dat", "WIRESETL.D20260908.dat", "WIRESETL.D20260909.dat");
+        var written = files(directory);
+        assertThat(written.get("WIRESETL.D20260904.dat")).contains(friday.messageId()).doesNotContain(late.messageId());
+        assertThat(written.get("WIRESETL.D20260908.dat")).contains(late.messageId(), holiday.messageId()).doesNotContain(friday.messageId());
+        assertThat(written.get("WIRESETL.D20260909.dat")).doesNotContain(returned.messageId());
+        var total = jdbc.queryForMap("""
+                SELECT count(*) AS wires, (sum(w.amount) * 100)::bigint AS cents FROM wires w JOIN wire_events e ON e.wire_id = w.id
+                WHERE w.status = 'SETTLED' AND e.to_status = 'SETTLED' AND e.occurred_at >= '2026-09-04T19:00:00Z' AND e.occurred_at < '2026-09-08T19:00:00Z'
+                """);
+        assertThat(written.get("WIRESETL.D20260908.dat").lines().toList().getLast().stripTrailing())
+                .isEqualTo("T%07d%015d".formatted(total.get("wires"), total.get("cents"))).isEqualTo("T0000002000000000005000");
+
+        inbound("pacs004", WireXmlTest.returnMessage(friday.messageId(), friday.endToEndId(), "10.00", "CAD")).andExpect(status().isOk());
+        job.writeDueFiles();
+        assertThat(files(directory)).as("A later run or return never changes a written file").isEqualTo(written);
+    }
+
+    @Test
+    void startsFromTheFirstSettlementWhenNoFileExists(@TempDir Path directory) throws Exception {
+        WireView wire = settled(account("10.00"), "1.00", "2026-06-15T15:00:00Z");
+        clock.set(Instant.parse("2026-06-17T02:00:00Z"));
+        new SettlementJob(store, calendar, clock, directory).writeDueFiles();
+        var written = files(directory);
+        assertThat(written.keySet()).containsExactly("WIRESETL.D20260615.dat", "WIRESETL.D20260616.dat");
+        assertThat(written.get("WIRESETL.D20260615.dat")).contains(wire.messageId());
+        assertThat(written.get("WIRESETL.D20260616.dat").lines()).hasSize(2);
+    }
+
+    private static Map<String, String> files(Path directory) throws Exception {
+        var content = new TreeMap<String, String>();
+        try (var files = Files.list(directory)) {
+            for (Path file : files.toList()) {
+                content.put(file.getFileName().toString(), Files.readString(file, StandardCharsets.US_ASCII));
+            }
+        }
+        return content;
+    }
+
+    private WireView settled(UUID account, String amount, String instant) throws Exception {
+        clock.set(Instant.parse(instant));
+        WireView wire = created(payment(account, amount, "Fixture Settlement", "0900"));
+        action(wire.id(), "release", "checker").andExpect(status().isOk());
+        inbound("pacs002", WireXmlTest.statusMessage(wire.messageId(), wire.endToEndId(), "ACSC")).andExpect(status().isOk());
+        return wire;
     }
 
     private int approveAfter(CountDownLatch start, UUID id) throws Exception {

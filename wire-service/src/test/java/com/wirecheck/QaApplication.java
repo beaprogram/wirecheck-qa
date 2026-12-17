@@ -1,10 +1,13 @@
 package com.wirecheck;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Locale;
@@ -22,7 +25,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -32,6 +37,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -93,14 +99,16 @@ public class QaApplication {
     static class FixtureApi {
         private final JdbcTemplate jdbc;
         private final FixtureClock clock;
+        private final SettlementJob settlements;
         private final byte[] key;
 
-        FixtureApi(JdbcTemplate jdbc, FixtureClock clock, @Value("${WIRECHECK_QA_KEY}") String key) {
+        FixtureApi(JdbcTemplate jdbc, FixtureClock clock, SettlementJob settlements, @Value("${WIRECHECK_QA_KEY}") String key) {
             if (key.length() < 32) {
                 throw new IllegalArgumentException("Provide a disposable QA fixture key of at least 32 characters.");
             }
             this.jdbc = jdbc;
             this.clock = clock;
+            this.settlements = settlements;
             this.key = key.getBytes(StandardCharsets.UTF_8);
         }
 
@@ -150,6 +158,17 @@ public class QaApplication {
             }
             jdbc.update("INSERT INTO sanctions_watchlist (normalized_name) VALUES (?) ON CONFLICT DO NOTHING",
                     setup.name().strip().toLowerCase(Locale.ROOT));
+        }
+
+        @PostMapping(value = "/qa-fixtures/settlement-files/{date}", produces = MediaType.TEXT_PLAIN_VALUE)
+        public byte[] settlementFile(@RequestHeader("X-WireCheck-QA-Key") String token,
+                                     @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) throws IOException {
+            authenticate(token);
+            try {
+                return Files.readAllBytes(settlements.write(date));
+            } catch (IllegalArgumentException exception) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
+            }
         }
 
         private void authenticate(String token) {

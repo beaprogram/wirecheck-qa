@@ -1,0 +1,79 @@
+package com.wirecheck;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Optional;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/** Writes one settlement file for each business date after its cutoff. An existing file is never changed. */
+@Component
+class SettlementJob {
+    private static final Logger LOG = LoggerFactory.getLogger(SettlementJob.class);
+    private static final String FILE_NAME = "WIRESETL\\.D[0-9]{8}\\.dat";
+    private final WireStore store;
+    private final BusinessCalendar calendar;
+    private final Clock clock;
+    private final Path directory;
+
+    SettlementJob(WireStore store, BusinessCalendar calendar, Clock clock,
+                  @Value("${wirecheck.settlement.directory}") Path directory) {
+        this.store = store;
+        this.calendar = calendar;
+        this.clock = clock;
+        this.directory = directory;
+    }
+
+    /** Also writes the dates that earlier runs missed, so no settlement is left out of the files. */
+    @Scheduled(cron = "${wirecheck.settlement.cron}", zone = "America/Halifax")
+    synchronized void writeDueFiles() throws IOException {
+        LocalDate closed = calendar.lastClosedDate(clock.instant());
+        LocalDate date = lastWritten().map(calendar::nextBusinessDay)
+                .or(() -> store.firstSettlement().map(calendar::valueDate)).orElse(closed);
+        for (; !date.isAfter(closed); date = calendar.nextBusinessDay(date)) {
+            write(date);
+        }
+    }
+
+    synchronized Path write(LocalDate date) throws IOException {
+        Instant now = clock.instant();
+        if (!calendar.isBusinessDay(date) || date.isAfter(calendar.lastClosedDate(now))) {
+            throw new IllegalArgumentException(date + " is not a closed business date.");
+        }
+        Path file = directory.resolve("WIRESETL.D" + DateTimeFormatter.BASIC_ISO_DATE.format(date) + ".dat");
+        if (Files.exists(file)) {
+            return file;
+        }
+        List<SettlementFile.Settlement> settlements =
+                store.settlements(calendar.cutoff(calendar.previousBusinessDay(date)), calendar.cutoff(date));
+        Files.createDirectories(directory);
+        // Readers never see a partial file because it gets its final name only when it is complete.
+        Path partial = directory.resolve(file.getFileName() + ".partial");
+        Files.write(partial, SettlementFile.write(date, now, settlements));
+        Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE);
+        LOG.info("Wrote settlement file {} with {} details", file.getFileName(), settlements.size());
+        return file;
+    }
+
+    private Optional<LocalDate> lastWritten() throws IOException {
+        if (!Files.isDirectory(directory)) {
+            return Optional.empty();
+        }
+        try (var files = Files.list(directory)) {
+            return files.map(file -> file.getFileName().toString()).filter(name -> name.matches(FILE_NAME))
+                    .map(name -> LocalDate.parse(name.substring(10, 18), DateTimeFormatter.BASIC_ISO_DATE))
+                    .max(LocalDate::compareTo);
+        }
+    }
+}

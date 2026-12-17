@@ -13,6 +13,8 @@ COPY --from=build /src/wire-service/target/wire-service.jar app.jar
 ARG REVISION=unknown
 ENV WIRECHECK_REVISION=$REVISION
 LABEL org.opencontainers.image.revision=$REVISION
+RUN install -d -o 10001 -g 10001 /data/settlement
+ENV WIRECHECK_SETTLEMENT_DIRECTORY=/data/settlement
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

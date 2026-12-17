@@ -27,6 +27,9 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-wirecheck}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-wirecheck}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      WIRECHECK_SETTLEMENT_CRON: ${WIRECHECK_SETTLEMENT_CRON:-0 0 23 * * *}
+    volumes:
+      - settlement:/data/settlement
     ports:
       - "127.0.0.1:${WIRECHECK_PORT:-8096}:8080"
     depends_on:
@@ -45,3 +48,4 @@ services:
       - host.docker.internal:host-gateway
 volumes:
   data:
+  settlement:

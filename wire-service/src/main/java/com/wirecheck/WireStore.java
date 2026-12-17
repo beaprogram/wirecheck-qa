@@ -159,6 +159,26 @@ class WireStore {
                         rs.getObject("occurred_at", OffsetDateTime.class).toInstant())).list();
     }
 
+    /** Settled wires by the time they settled. The start is included and the end is not. */
+    List<SettlementFile.Settlement> settlements(Instant from, Instant to) {
+        return jdbc.sql("""
+                SELECT w.*, a.institution AS debtor_institution, a.transit AS debtor_transit,
+                    a.account_number AS debtor_account, e.occurred_at AS settled_at
+                FROM wires w JOIN wire_events e ON e.wire_id = w.id AND e.to_status = 'SETTLED'
+                JOIN accounts a ON a.id = w.debtor_account_id
+                WHERE w.status = 'SETTLED' AND e.occurred_at >= :from AND e.occurred_at < :to
+                ORDER BY e.occurred_at, w.message_id
+                """).param("from", timestamp(from)).param("to", timestamp(to))
+                .query((rs, i) -> new SettlementFile.Settlement(wire(rs, i), rs.getString("debtor_institution"),
+                        rs.getString("debtor_transit"), rs.getString("debtor_account"),
+                        rs.getObject("settled_at", OffsetDateTime.class).toInstant())).list();
+    }
+
+    Optional<Instant> firstSettlement() {
+        return jdbc.sql("SELECT occurred_at FROM wire_events WHERE to_status = 'SETTLED' ORDER BY occurred_at LIMIT 1")
+                .query((rs, i) -> rs.getObject("occurred_at", OffsetDateTime.class).toInstant()).optional();
+    }
+
     List<Wire> page(WireStatus status, int page) {
         return filtered("SELECT * FROM wires", status,
                 " ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset")

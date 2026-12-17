@@ -9,6 +9,10 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true
+wirecheck:
+  settlement:
+    cron: ${WIRECHECK_SETTLEMENT_CRON:0 0 23 * * *}
+    directory: ${WIRECHECK_SETTLEMENT_DIRECTORY:settlement-files}
 info:
   app:
     revision: ${WIRECHECK_REVISION:unknown}
