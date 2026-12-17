@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashSet;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -43,8 +44,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -359,6 +362,20 @@ class WireServicePostgresTest {
         clock.set(Instant.parse("2026-12-24T20:00:00Z"));
         assertThat(created(payment(account, "1.00", "Fixture Holiday", "0016")).valueDate().toString())
                 .isEqualTo("2026-12-29");
+    }
+
+    @Test
+    void keepsQaFixtureRoutesOutOfTheDefaultProfileAndTheServiceJar() throws Exception {
+        for (var request : List.of(post("/qa-fixtures/accounts"), post("/qa-fixtures/watchlist"),
+                put("/qa-fixtures/clock"), delete("/qa-fixtures/clock"))) {
+            http.perform(request.with(user("maker").roles("MAKER")).with(csrf())
+                            .header("X-WireCheck-QA-Key", "k".repeat(40))
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isNotFound());
+        }
+        // The service JAR is built from target/classes, so anything compiled to test-classes stays out of it.
+        assertThat(QaApplication.class.getProtectionDomain().getCodeSource().getLocation().getPath())
+                .endsWith("/test-classes/");
     }
 
     private int approveAfter(CountDownLatch start, UUID id) throws Exception {
