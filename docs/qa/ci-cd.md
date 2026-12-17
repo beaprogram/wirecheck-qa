@@ -136,6 +136,8 @@ The pipeline stops at the first stage that fails. It always saves the JUnit resu
 - The jobs that run only on `main` have not run yet. Neither the report page, the image, nor the hosted demo exists until
   this phase is merged and Render is set up. The hosted check was run against a local container with the free tier's
   CPU and memory limits.
+- The Docker builds in the release, Postman, and performance jobs download their Maven dependencies each time. If Maven Central
+  limits the runner, the job fails before its tests start. Start the job again in that case.
 - Jenkins has run on one computer, with the controller and the agent together. No permanent controller exists, so the
   nightly schedule is configured but has not started a build by itself.
 
