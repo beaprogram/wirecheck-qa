@@ -1,5 +1,8 @@
 package com.wirecheck;
 
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 
 final class WireProblem extends RuntimeException {
@@ -28,6 +31,18 @@ final class WireProblem extends RuntimeException {
 
     static WireProblem forbidden(String code, String detail) {
         return new WireProblem(HttpStatus.FORBIDDEN, code, detail, null);
+    }
+
+    /**
+     * A constraint violation means an application check is missing or wrong. The caller gets a
+     * business error without database details, and the error log keeps the cause.
+     */
+    static WireProblem constraint(DataIntegrityViolationException cause) {
+        LoggerFactory.getLogger(WireProblem.class).error("A database constraint stopped a change that the application allowed.", cause);
+        return cause instanceof DuplicateKeyException
+                ? conflict("DATA_CONFLICT", "The change conflicts with an existing record.")
+                : new WireProblem(HttpStatus.UNPROCESSABLE_ENTITY, "DATA_RULE_VIOLATION",
+                        "The change breaks a data rule and was not saved.", null);
     }
 
     static WireProblem missing(String code, String detail) {

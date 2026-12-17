@@ -2,6 +2,7 @@ package com.wirecheck;
 
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +21,11 @@ class ApiProblems {
             detail.setProperty("field", problem.field());
         }
         return ResponseEntity.of(detail).build();
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<ProblemDetail> constraint(DataIntegrityViolationException exception) {
+        return domain(WireProblem.constraint(exception));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

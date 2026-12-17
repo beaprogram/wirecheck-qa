@@ -40,6 +40,7 @@ import static com.wirecheck.DomainRulesTest.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
@@ -362,6 +363,31 @@ class WireServicePostgresTest {
         clock.set(Instant.parse("2026-12-24T20:00:00Z"));
         assertThat(created(payment(account, "1.00", "Fixture Holiday", "0016")).valueDate().toString())
                 .isEqualTo("2026-12-29");
+    }
+
+    @Test
+    void mapsUnexpectedConstraintViolationsToBusinessErrors() throws Exception {
+        UUID account = account("20000.00");
+        WireView pending = created(payment(account, "11000.00", "Fixture Constraint", "0020"));
+        // Temporary constraints stand in for an application check that is missing or wrong.
+        jdbc.execute("ALTER TABLE wires ADD CONSTRAINT fixture_no_approval CHECK (creditor_name <> 'Fixture Constraint' OR status <> 'APPROVED')");
+        jdbc.execute("CREATE UNIQUE INDEX fixture_one_wire ON wires (creditor_name) WHERE creditor_name = 'Fixture Constraint'");
+        try {
+            action(pending.id(), "approve", "checker").andExpect(status().isUnprocessableEntity())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.code").value("DATA_RULE_VIOLATION"))
+                    .andExpect(content().string(not(containsString("fixture_no_approval"))));
+            submit(UUID.randomUUID().toString(), payment(account, "1.00", "Fixture Constraint", "0021"))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DATA_CONFLICT"));
+            http.perform(post("/wires/" + pending.id() + "/approve").with(user("checker").roles("CHECKER")).with(csrf()))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(content().string(containsString("Wire unavailable")));
+        } finally {
+            jdbc.execute("DROP INDEX fixture_one_wire");
+            jdbc.execute("ALTER TABLE wires DROP CONSTRAINT fixture_no_approval");
+        }
+        assertThat(service.get(pending.id()).status()).isEqualTo(WireStatus.PENDING_APPROVAL);
+        balances(account, "20000.00", "0.00");
     }
 
     @Test

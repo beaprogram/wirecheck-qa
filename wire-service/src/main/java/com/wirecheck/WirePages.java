@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -140,6 +141,11 @@ class WirePages {
     @org.springframework.web.bind.annotation.ExceptionHandler(WireProblem.class)
     ModelAndView pageError(WireProblem problem) {
         return new ModelAndView("wire-error", Map.of("error", problem.getMessage()), problem.status());
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(DataIntegrityViolationException.class)
+    ModelAndView constraintError(DataIntegrityViolationException exception) {
+        return pageError(WireProblem.constraint(exception));
     }
 
     private void populateForm(Model model, String route, Map<String, String> fields, String key) {
