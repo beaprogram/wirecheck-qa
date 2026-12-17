@@ -2,14 +2,14 @@ package com.wirecheck.qa;
 
 import com.wirecheck.qa.ApiEnvironment.Role;
 import io.restassured.response.Response;
+import org.testng.IHookCallBack;
+import org.testng.IHookable;
 import org.testng.ITestResult;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -21,12 +21,11 @@ import static com.wirecheck.qa.Fixtures.*;
 import static org.testng.Assert.*;
 
 /** Operator journeys in headless Chrome. The API client prepares data and checks the stored result. */
-public class WireUiTest {
+public class WireUiTest implements IHookable {
     private final List<Browser> sessions = new ArrayList<>();
     private ApiEnvironment environment;
     private ApiClient api;
     private Fixtures fixtures;
-    private int caseNumber;
 
     @BeforeClass(alwaysRun = true)
     public void configure() {
@@ -35,18 +34,21 @@ public class WireUiTest {
         fixtures = new Fixtures(api);
     }
 
-    @AfterMethod(alwaysRun = true)
-    public void closeSessions(ITestResult result) throws IOException {
-        caseNumber++;
-        try {
-            for (int index = 0; index < sessions.size() && !result.isSuccess(); index++) {
-                sessions.get(index).screenshot(Path.of(System.getProperty("wirecheck.api.reports", "target"), "screenshots",
-                        result.getName() + "-" + caseNumber + "-session" + (index + 1) + ".png"));
+    /** Collects evidence while the Allure test is still open and before the sessions close. */
+    @Override
+    public void run(IHookCallBack callback, ITestResult result) {
+        callback.runTestMethod(result);
+        if (result.getThrowable() != null) {
+            for (int index = 0; index < sessions.size(); index++) {
+                sessions.get(index).attachEvidence("Session " + (index + 1));
             }
-        } finally {
-            sessions.forEach(Browser::close);
-            sessions.clear();
         }
+    }
+
+    @AfterMethod(alwaysRun = true)
+    public void closeSessions() {
+        sessions.forEach(Browser::close);
+        sessions.clear();
     }
 
     @Test(groups = "ui")

@@ -9,3 +9,4 @@ target/
 AGENTS.md
 CLAUDE.md
 .cursorrules
+.allure/

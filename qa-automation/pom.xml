@@ -10,6 +10,7 @@
   </parent>
   <artifactId>qa-automation</artifactId>
   <properties>
+    <allure.version>3.2.0</allure.version>
     <cucumber.version>8.1.0</cucumber.version>
     <!-- Overrides the Spring Boot BOM for this module. Cucumber 8 needs JUnit Platform 6. -->
     <junit-jupiter.version>6.1.2</junit-jupiter.version>
@@ -67,6 +68,10 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <groupId>io.qameta.allure</groupId><artifactId>allure-testng</artifactId>
+      <version>${allure.version}</version><scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-chrome-driver</artifactId><scope>test</scope>
     </dependency>
     <dependency>
@@ -87,6 +92,7 @@
         <configuration><reportsDirectory>${wirecheck.api.reports}</reportsDirectory><skipTests>${wirecheck.skip-api}</skipTests><failIfNoTests>true</failIfNoTests>
           <systemPropertyVariables>
             <cucumber.plugin>pretty,html:${wirecheck.api.reports}/cucumber.html,json:${wirecheck.api.reports}/cucumber.json</cucumber.plugin>
+            <allure.results.directory>${wirecheck.api.reports}/allure-results</allure.results.directory>
             <cucumber.publish.quiet>true</cucumber.publish.quiet>
             <cucumber.junit-platform.naming-strategy>long</cucumber.junit-platform.naming-strategy>
           </systemPropertyVariables>

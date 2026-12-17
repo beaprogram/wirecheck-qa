@@ -28,5 +28,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
+  chrome:
+    image: selenium/standalone-chrome:159.0-20261212@sha256:731dfc24042f13b330340edcff3040f31794f0fba3b67a38a33a0bd80ac6dc86
+    profiles: [browser]
+    shm_size: 2gb
+    environment:
+      SE_NODE_MAX_SESSIONS: 4
+      SE_NODE_OVERRIDE_MAX_SESSIONS: "true"
+    ports:
+      - "127.0.0.1:${SELENIUM_PORT:-4444}:4444"
+    extra_hosts:
+      - host.docker.internal:host-gateway
 volumes:
   data:
