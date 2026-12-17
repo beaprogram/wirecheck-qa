@@ -10,11 +10,11 @@ existing and planned checks, the table identifies the coverage already present.
 | Requirement | Test case IDs | Existing automation | Remaining coverage |
 | --- | --- | --- | --- |
 | BR-01 Required fields, decimal boundaries, supported currencies, and routing | WC-01, WC-02, WC-03, WC-04, WC-05, WC-06, WC-07 | [Domain][domain] validation and [Postgres][postgres] international release | Additional data-driven contract cases as rules change |
-| BR-02 Funds checks, reservation, debit, and eligible credits | WC-04, WC-08, WC-09, WC-10, WC-25, WC-28, WC-29 | [Domain][domain] account checks and [Postgres][postgres] funds, rollback, and return cases | Load reconciliation |
+| BR-02 Funds checks, reservation, debit, and eligible credits | WC-04, WC-08, WC-09, WC-10, WC-25, WC-28, WC-29 | [Domain][domain] account checks and [Postgres][postgres] funds, rollback, and return cases. [Performance][performance] reconciles balances after a load. | None for release 1.0 |
 | BR-03 Frozen debtor | WC-11 | [Domain][domain] and [Postgres][postgres] | HTTP rejection verified |
 | BR-04 Halifax cutoff, weekends, and holidays | WC-12, WC-13, WC-14 | [Domain][domain] clock boundaries and [Postgres][postgres] injected-clock integration | HTTP clock cases verified |
 | BR-05 Independent maker-checker approval and amount threshold | WC-15, WC-16, WC-23 | [Postgres][postgres] threshold, role denial, direct self-approval check, and compliance flow. [Browser][ui] covers role separation. | None for release 1.0 |
-| BR-06 Idempotency, conflict, and concurrent replay | WC-17, WC-18, WC-19, WC-44 | [Postgres][postgres] equivalent normalized requests, changed payload, and same-key concurrency | Load replay group |
+| BR-06 Idempotency, conflict, and concurrent replay | WC-17, WC-18, WC-19, WC-44 | [Postgres][postgres] equivalent normalized requests, changed payload, and same-key concurrency. [Performance][performance] repeats keys under load. | None for release 1.0 |
 | BR-07 Duplicate confirmation and search window | WC-20, WC-21 | [Domain][domain] window lookup and [Postgres][postgres] confirmation and expiry. [Browser][ui] covers confirmation. | None for release 1.0 |
 | BR-08 Screening holds and compliance decisions | WC-22, WC-23, WC-24, WC-25 | [Domain][domain] case-insensitive matching and [Postgres][postgres] hold, clearance, late rescreen, and rejection. [HTTP API][api] covers rescreening at approval and release. [Cucumber][bdd] covers all four cases, including WC-25 rescreening at approval and release. [Browser][ui] covers the hold queue. | None for release 1.0 |
 | BR-09 Teaching XML, settlement, rejection, and return | WC-26, WC-27, WC-28, WC-29, WC-30, WC-31 | [XML][xml] schema/parser checks and [Postgres][postgres] release, statuses, references, and returns. [Browser][ui] covers the visible XML. [Release E2E][e2e] reconciles message files with balances. | None for release 1.0 |
@@ -30,7 +30,7 @@ existing and planned checks, the table identifies the coverage already present.
 | SYS-03 Authentication and role-based controls | WC-16, WC-36, WC-38 | [Postgres][postgres] DB-backed login, Basic challenge, role access, and CSRF. [Browser][ui] covers each role's session. | None for release 1.0 |
 | SYS-04 Operator UI, queue, form errors, and timeline | WC-37, WC-38, WC-39 | [Postgres][postgres] server-rendered templates and authorization checks. [Browser][ui] covers forms, queues, timeline, and paging. | Other browsers, small screens, and a full accessibility review |
 | SYS-05 Build verification and release migration order | WC-40, WC-41, WC-42 | [Postgres][postgres] clean startup with Flyway head and actuator health. [MigrationOrder][order] checks each migration. The [release script][release] checks startup order, restart, and an upgrade from the latest tag. | Smoke-first workflow |
-| SYS-06 Performance and post-run reconciliation | WC-44 | [Postgres][postgres] transactional correctness under focused race tests | JMeter workload, measured results, and independent reconciliation |
+| SYS-06 Performance and post-run reconciliation | WC-44 | [Postgres][postgres] transactional correctness under focused race tests. [Performance][performance] has the JMeter workload, measured results, and reconciliation. | Response time targets |
 | SYS-07 Post-application testing | WC-43 | [PAT][pat] runs against the local image before and after an upgrade. | PAT against the hosted deployment in Phase 8 |
 
 ## Independent HTTP automation
@@ -39,7 +39,7 @@ existing and planned checks, the table identifies the coverage already present.
 of SYS-01 through SYS-03 over HTTP. The automation locations above retain the service baseline alongside the independent HTTP suite. See the [execution notes](api-automation.md)
 for group selection, response schemas, and fixture isolation. The
 [browser suite](ui-automation.md) covers the operator pages. The [release checks](release-testing.md)
-cover deployment order and PAT. The load baseline is a separate release checkpoint.
+cover deployment order and PAT. The [performance runs](performance.md) hold the load baseline.
 
 ## Business scenarios
 
@@ -71,6 +71,7 @@ The [planted-bug check](../evidence/phase4-mutation-check.md) shows which scenar
 | Settlement | [SettlementFileTest.java][settlement] |
 | Writer | [SettlementFileTest.java][writer] in the service |
 | Release script | [run-release-tests.sh][release] |
+| Performance | [run-performance-tests.sh][performance] |
 
 [domain]: ../../wire-service/src/test/java/com/wirecheck/DomainRulesTest.java
 [postgres]: ../../wire-service/src/test/java/com/wirecheck/WireServicePostgresTest.java
@@ -82,6 +83,7 @@ The [planted-bug check](../evidence/phase4-mutation-check.md) shows which scenar
 [settlement]: ../../qa-automation/src/test/java/com/wirecheck/qa/SettlementFileTest.java
 [writer]: ../../wire-service/src/test/java/com/wirecheck/SettlementFileTest.java
 [release]: ../../scripts/run-release-tests.sh
+[performance]: ../../scripts/run-performance-tests.sh
 [ui]: ../../qa-automation/src/test/java/com/wirecheck/qa/WireUiTest.java
 [bdd]: ../../qa-automation/src/test/resources/features/
 [api]: ../../qa-automation/src/test/java/com/wirecheck/qa/WireApiTest.java

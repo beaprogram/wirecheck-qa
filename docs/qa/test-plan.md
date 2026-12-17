@@ -21,7 +21,7 @@ deployment. The service uses synthetic Maritime Harbour Bank data.
 | 4 | Run the [Cucumber business scenarios](bdd-scenarios.md) with shared HTTP steps. | Review Gherkin and save actual scenario and report results. See the [planted-bug evidence](../evidence/phase4-mutation-check.md). |
 | 5 | Run the [Selenium browser suite](ui-automation.md) in headless Chrome. | Verify role flows, forms, queues, XML, and pagination in a real browser. See the [planted-bug evidence](../evidence/phase5-ui-mutation-check.md). |
 | 6 | Run the [release checks](release-testing.md) against the shipped image: end-to-end journeys, the [nightly settlement file](../domain/settlement-file.md), deployment order, upgrade, and PAT. | Balances reconcile, migrations apply in order, and PAT identifies the revision. See the [planted-bug evidence](../evidence/phase6-release-mutation-check.md). |
-| 7 | Performance. Run the JMeter workload against a dedicated Compose instance. | Save measured output and pass post-load wire and balance reconciliation. |
+| 7 | Performance. Run the [JMeter workload](performance.md) against a dedicated Compose instance. | Save measured output and pass post-load wire and balance reconciliation. See the [planted-fault evidence](../evidence/phase7-performance-check.md). |
 | 8 | CI/CD. Add GitHub Actions, a Jenkinsfile, a Postman collection run by Newman, Allure reports on GitHub Pages, and a gitleaks scan. Deploy `main` from GitHub Actions to a [hosted environment](#hosted-deployment), then run PAT against its URL. | Retain actual CI evidence for each pipeline. A deployment passes only when PAT passes against the hosted revision. |
 | 9 | Close-out. Run one [exploratory session](#exploratory-session). Complete the defect records, traceability matrix, test summary report, and README. | Triage every finding from the session. Verify links, results, and reproducibility. Publish only measured evidence with the release. |
 
@@ -98,6 +98,6 @@ Tests run: 66, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
-The release still needs measured load results and PAT against the hosted deployment.
+The release still needs PAT against the hosted deployment.
 That revision is tagged `v0.5.0`. The [upgrade check](release-testing.md#run-the-release-checks)
 starts from the latest tag.

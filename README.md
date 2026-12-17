@@ -62,6 +62,7 @@ The [business scenarios](docs/qa/bdd-scenarios.md) describe the payment rules in
 The [browser suite](docs/qa/ui-automation.md) runs the operator pages in headless Chrome.
 The runner provisions its own disposable app and PostgreSQL database.
 The [release checks](docs/qa/release-testing.md) test the Docker image itself, including startup order, an upgrade, and post-application tests.
+The [performance runs](docs/qa/performance.md) load that image with JMeter and then reconcile every balance.
 
 ## Processing and scope
 
