@@ -17,7 +17,7 @@ docker compose up -d --build
 curl -fsS http://127.0.0.1:8096/actuator/health
 ```
 
-Wait for health to report `UP`, then open [login](http://127.0.0.1:8096/login) or [Swagger UI](http://127.0.0.1:8096/swagger-ui/index.html). The API uses HTTP Basic, and the UI uses a form session with CSRF protection.
+Wait for health to report `UP`, then open [login](http://127.0.0.1:8096/login) or [Swagger UI](http://127.0.0.1:8096/swagger-ui/index.html). The API uses a [short-lived access token](#sign-in-to-the-api), and the UI uses a form session with CSRF protection.
 
 | Demo user | Actions |
 | --- | --- |
@@ -31,11 +31,20 @@ The three local fixture users share the published demo password `WireCheck-Demo-
 
 Sign in as the maker and create a domestic wire from **MHB Fixture CAD**. Use synthetic creditor identifiers such as institution `000`, transit `00002`, and account `00009901`. Enter `10000.01` CAD to send it to the approval queue. Sign in as the checker, approve it, release it, and open the XML and activity timeline on the detail page. Use the [message examples](docs/domain/messages.md) to settle and return the wire through the API.
 
+### Sign in to the API
+
+Exchange the username and password for a token, then send the token with each request. It is valid for 15 minutes and carries the user's roles.
+
 ```bash
-curl -fsS -u 'checker:WireCheck-Demo-Only!' \
+token=$(curl -fsS -H 'Content-Type: application/json' \
+  -d '{"username":"checker","password":"WireCheck-Demo-Only!"}' \
+  http://127.0.0.1:8096/api/auth/token | jq -r .accessToken)
+curl -fsS -H "Authorization: Bearer $token" \
   'http://127.0.0.1:8096/api/v1/wires?status=RELEASED&page=0'
 docker compose down
 ```
+
+HTTP Basic still works on the API but is deprecated, because it checks the password hash on every request. Tokens are signed with a random key that changes when the app restarts. Set `WIRECHECK_TOKEN_KEY` to at least 32 characters to keep tokens valid across restarts or share them between instances. A role change takes effect when the current token expires.
 
 Compose keeps the database volume when stopped. On the verified SSD checkout, the existing Colima profile starts with the commands below. Use the same Docker environment for Compose and the Maven tests.
 

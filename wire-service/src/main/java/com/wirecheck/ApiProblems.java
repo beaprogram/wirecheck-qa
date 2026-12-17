@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = WireApi.class)
+@RestControllerAdvice(assignableTypes = {WireApi.class, TokenApi.class})
 class ApiProblems {
     @ExceptionHandler(WireProblem.class)
     ResponseEntity<ProblemDetail> domain(WireProblem problem) {

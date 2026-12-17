@@ -10,6 +10,9 @@ spring:
     deserialization:
       fail-on-unknown-properties: true
 wirecheck:
+  token:
+    # Empty means a random key, so tokens stop working after a restart. Set one to share it between instances.
+    key: ${WIRECHECK_TOKEN_KEY:}
   settlement:
     cron: ${WIRECHECK_SETTLEMENT_CRON:0 0 23 * * *}
     directory: ${WIRECHECK_SETTLEMENT_DIRECTORY:settlement-files}

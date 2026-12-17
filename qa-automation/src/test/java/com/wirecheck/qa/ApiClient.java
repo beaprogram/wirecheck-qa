@@ -10,7 +10,9 @@ import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 import io.restassured.specification.ResponseSpecification;
 
+import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static io.restassured.RestAssured.given;
 import static io.restassured.config.JsonConfig.jsonConfig;
@@ -24,6 +26,7 @@ import static org.hamcrest.Matchers.startsWith;
 final class ApiClient {
     private final ApiEnvironment environment;
     private final RequestSpecification common;
+    private final Map<ApiEnvironment.Role, Token> tokens = new ConcurrentHashMap<>();
 
     ApiClient(ApiEnvironment environment) {
         this.environment = environment;
@@ -40,9 +43,32 @@ final class ApiClient {
         return given().spec(common);
     }
 
+    /** Signs in once for each role and reuses the token until shortly before it expires. */
     RequestSpecification as(ApiEnvironment.Role role) {
-        var auth = environment.credentials(role);
-        return anonymous().auth().preemptive().basic(auth.username(), auth.password());
+        Token token = tokens.get(role);
+        if (token == null || System.nanoTime() - token.renewAt() >= 0) {
+            var auth = environment.credentials(role);
+            Response response = token(auth.username(), auth.password());
+            response.then().spec(json(200, "token"));
+            token = new Token(response.path("accessToken"),
+                    System.nanoTime() + Duration.ofSeconds(response.<Integer>path("expiresIn") - 60L).toNanos());
+            tokens.put(role, token);
+        }
+        return bearer(token.value());
+    }
+
+    RequestSpecification bearer(String token) {
+        return anonymous().header("Authorization", "Bearer " + token);
+    }
+
+    Response token(String username, String password) {
+        return anonymous().contentType(ContentType.JSON)
+                .body(Map.of("username", username, "password", password), ObjectMapperType.JACKSON_2).post("/api/auth/token");
+    }
+
+    /** The service checks expiry against its own clock, so tokens must be renewed when a test moves it. */
+    void forgetTokens() {
+        tokens.clear();
     }
 
     RequestSpecification fixture() {
@@ -100,6 +126,8 @@ final class ApiClient {
         return new ResponseSpecBuilder().expectStatusCode(status).expectContentType(ContentType.JSON)
                 .expectBody(matchesJsonSchemaInClasspath("schemas/" + schema + ".json")).build();
     }
+
+    private record Token(String value, long renewAt) {}
 
     static ResponseSpecification problem(int status, String code) {
         return new ResponseSpecBuilder().expectStatusCode(status)

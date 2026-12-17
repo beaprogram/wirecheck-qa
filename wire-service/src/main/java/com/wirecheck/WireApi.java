@@ -26,7 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping(value = "/api/v1", produces = MediaType.APPLICATION_JSON_VALUE)
-@SecurityScheme(name = "demoBasic", type = SecuritySchemeType.HTTP, scheme = "basic")
+@SecurityScheme(name = "demoToken", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT",
+        description = "Request a token from POST /api/auth/token. It is valid for 15 minutes.")
+@SecurityScheme(name = "demoBasic", type = SecuritySchemeType.HTTP, scheme = "basic",
+        description = "Deprecated. Use an access token. Basic authentication checks the password hash on every request and will be removed.")
+@SecurityRequirement(name = "demoToken")
 @SecurityRequirement(name = "demoBasic")
 public class WireApi {
     private final WireService wires;

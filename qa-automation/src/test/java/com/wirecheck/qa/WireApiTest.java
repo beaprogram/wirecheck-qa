@@ -7,8 +7,11 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -24,13 +27,14 @@ import static org.hamcrest.Matchers.*;
 import static org.testng.Assert.*;
 
 public class WireApiTest {
+    private ApiEnvironment environment;
     private ApiClient api;
     private Fixtures fixtures;
     private String checker;
 
     @BeforeClass(alwaysRun = true)
     public void configure() {
-        ApiEnvironment environment = ApiEnvironment.load();
+        environment = ApiEnvironment.load();
         api = new ApiClient(environment);
         checker = environment.credentials(CHECKER).username();
         fixtures = new Fixtures(api);
@@ -145,8 +149,9 @@ public class WireApiTest {
     public void enforcesRolesAndRejectsMakerApprovalOfOwnWire() {
         String debtor = fixtures.account();
         var body = domestic(debtor, "10000.01");
-        api.anonymous().get("/api/v1/wires").then().spec(problem(401, "AUTHENTICATION_REQUIRED"))
-                .header("WWW-Authenticate", startsWith("Basic"));
+        Response anonymous = api.anonymous().get("/api/v1/wires");
+        anonymous.then().spec(problem(401, "AUTHENTICATION_REQUIRED"));
+        assertEquals(anonymous.headers().getValues("WWW-Authenticate"), List.of("Bearer realm=\"WireCheck\"", "Basic realm=\"WireCheck\""));
         api.anonymous().auth().preemptive().basic("maker", "invalid-fixture-password")
                 .get("/api/v1/wires").then().spec(problem(401, "AUTHENTICATION_REQUIRED"));
         api.submit(CHECKER, key(), body).then().spec(problem(403, "ACCESS_DENIED"));
@@ -158,6 +163,42 @@ public class WireApiTest {
         api.action(CHECKER, id, "release").then().spec(problem(409, "INVALID_TRANSITION"));
         api.action(CHECKER, id, "approve").then().spec(json(200, "wire")).body("status", equalTo("APPROVED"));
         balances(debtor, "19999.99", "10000.01");
+    }
+
+    @Test(groups = {"api", "regression"})
+    public void refusesExpiredAndTamperedTokens() {
+        Instant signIn = Instant.parse("2026-07-06T14:00:00Z");
+        fixtures.freeze(signIn);
+        try {
+            var maker = environment.credentials(MAKER);
+            String token = api.token(maker.username(), maker.password()).path("accessToken");
+            fixtures.freeze(signIn.plusSeconds(900));
+            api.bearer(token).get("/api/v1/wires").then().spec(json(200, "wire-page"));
+
+            String[] parts = token.split("\\.");
+            String claims = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+            assertTrue(claims.contains("\"MAKER\""), "The token carries the role");
+            String promoted = Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(claims.replace("MAKER", "CHECKER").getBytes(StandardCharsets.UTF_8));
+            api.bearer(parts[0] + "." + promoted + "." + parts[2]).get("/api/v1/wires").then().spec(problem(401, "INVALID_TOKEN"))
+                    .header("WWW-Authenticate", containsString("invalid_token"));
+
+            fixtures.freeze(signIn.plusSeconds(901));
+            api.bearer(token).get("/api/v1/wires").then().spec(problem(401, "INVALID_TOKEN"));
+        } finally {
+            fixtures.resetClock();
+        }
+        api.token("maker", "invalid-fixture-password").then().spec(problem(401, "INVALID_CREDENTIALS"));
+    }
+
+    /** The other tests sign in with tokens. Basic authentication is deprecated and still has the same rules. */
+    @Test(groups = {"api", "regression"})
+    public void keepsBasicAuthenticationUntilItIsRemoved() {
+        var maker = environment.credentials(MAKER);
+        api.anonymous().auth().preemptive().basic(maker.username(), maker.password())
+                .get("/api/v1/wires").then().spec(json(200, "wire-page"));
+        api.anonymous().auth().preemptive().basic(maker.username(), maker.password())
+                .post("/api/v1/wires/{id}/approve", key()).then().spec(problem(403, "ACCESS_DENIED"));
     }
 
     @DataProvider

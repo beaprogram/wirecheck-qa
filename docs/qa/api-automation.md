@@ -41,12 +41,14 @@ PAT will select its own checks.
 ## Test setup and contract
 
 - [ApiClient](../../qa-automation/src/test/java/com/wirecheck/qa/ApiClient.java)
-  builds reusable request and response specifications. It logs headers
+  signs in once for each role and sends the access token with each request. It builds reusable
+  request and response specifications. It logs headers
   only on validation failures and masks authorization, cookie, fixture-key,
   and idempotency headers. Each request uses a fresh specification instance.
 - [Fixtures](../../qa-automation/src/test/java/com/wirecheck/qa/Fixtures.java)
   creates synthetic accounts through HTTP and uses the application API to
-  submit wires and advance their states. Date-dependent tests restore the
+  submit wires and advance their states. Moving the clock also drops the saved tokens, because
+  the service checks their expiry against its own clock. Date-dependent tests restore the
   normal clock in a `finally` block. Keep shared clock cases sequential.
 - [Response schemas](../../qa-automation/src/test/resources/schemas/)
   cover wire, page, account, events, health, and problem responses.
@@ -82,9 +84,9 @@ and that the bootstrap compiles only to the test classes.
 | Run | Tests run | Failures | Errors | Skipped |
 | --- | ---: | ---: | ---: | ---: |
 | TestNG smoke | 3 | 0 | 0 | 0 |
-| TestNG API | 38 | 0 | 0 | 0 |
-| TestNG regression | 38 | 0 | 0 | 0 |
-| Service Maven verify | 76 | 0 | 0 | 0 |
+| TestNG API | 40 | 0 | 0 | 0 |
+| TestNG regression | 40 | 0 | 0 | 0 |
+| Service Maven verify | 79 | 0 | 0 | 0 |
 
 Smoke is a subset of the API suite. API and regression currently run the
 same cases under different group selections.

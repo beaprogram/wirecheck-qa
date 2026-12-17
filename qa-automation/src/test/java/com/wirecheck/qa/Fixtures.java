@@ -45,10 +45,12 @@ final class Fixtures {
         api.fixture().contentType(ContentType.JSON)
                 .body(Map.of("instant", instant.toString()), ObjectMapperType.JACKSON_2)
                 .put("/qa-fixtures/clock").then().statusCode(204);
+        api.forgetTokens();
     }
 
     void resetClock() {
         api.fixture().delete("/qa-fixtures/clock").then().statusCode(204);
+        api.forgetTokens();
     }
 
     void watch(String name) {

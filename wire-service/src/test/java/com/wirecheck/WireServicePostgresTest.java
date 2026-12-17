@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +41,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.junit.jupiter.Container;
@@ -47,6 +52,7 @@ import static com.wirecheck.DomainRulesTest.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -363,7 +369,58 @@ class WireServicePostgresTest {
                 .andExpect(status().isOk()).andExpect(content().string(containsString("data-testid=\"pacs008-xml\"")))
                 .andExpect(content().string(containsString("data-testid=\"events-timeline\"")));
         http.perform(get("/v3/api-docs")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['/api/v1/iso/pacs002'].post").exists());
+                .andExpect(jsonPath("$.paths['/api/v1/iso/pacs002'].post").exists())
+                .andExpect(jsonPath("$.components.securitySchemes.demoToken.scheme").value("bearer"))
+                .andExpect(jsonPath("$.components.securitySchemes.demoBasic.description").value(startsWith("Deprecated.")))
+                .andExpect(jsonPath("$.paths['/api/auth/token'].post.security").doesNotExist());
+    }
+
+    @Test
+    void acceptsATokenForFifteenMinutesWithoutAnotherPasswordCheck() throws Exception {
+        String token = token("maker", PASSWORD);
+        // The stored hash is not read again, so a token outlives a change to it.
+        String hash = jdbc.queryForObject("SELECT password_hash FROM demo_users WHERE username = 'maker'", String.class);
+        jdbc.update("UPDATE demo_users SET password_hash = 'unusable' WHERE username = 'maker'");
+        try {
+            http.perform(get(WIRES).with(bearer(token))).andExpect(status().isOk());
+            http.perform(get(WIRES).with(httpBasic("maker", PASSWORD))).andExpect(status().isUnauthorized());
+        } finally {
+            jdbc.update("UPDATE demo_users SET password_hash = ? WHERE username = 'maker'", hash);
+        }
+        http.perform(post(WIRES).with(bearer(token)).header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(payment(account("10.00"), "1.00", "Fixture Token", "0950"))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.createdBy").value("maker"));
+        clock.set(BASE_TIME.plusSeconds(900));
+        http.perform(get(WIRES).with(bearer(token))).andExpect(status().isOk());
+        clock.set(BASE_TIME.plusSeconds(901));
+        refused(token);
+    }
+
+    @Test
+    void refusesTokensThatTheServiceDidNotSign() throws Exception {
+        String[] parts = token("maker", PASSWORD).split("\\.");
+        var base64 = Base64.getUrlEncoder().withoutPadding();
+        String claims = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+        String promoted = base64.encodeToString(claims.replace("MAKER", "CHECKER").getBytes(StandardCharsets.UTF_8));
+        refused(parts[0] + "." + promoted + "." + parts[2]);
+        refused(base64.encodeToString("{\"alg\":\"none\"}".getBytes(StandardCharsets.UTF_8)) + "." + promoted + ".");
+        var mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec("a-different-key-with-32-characters".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        refused(parts[0] + "." + promoted + "." + base64.encodeToString(mac.doFinal((parts[0] + "." + promoted).getBytes(StandardCharsets.UTF_8))));
+        refused("not-a-token");
+    }
+
+    @Test
+    void refusesWrongCredentialsAndShortKeys() throws Exception {
+        for (String body : List.of("{\"username\":\"maker\",\"password\":\"wrong\"}", "{\"username\":\"nobody\",\"password\":\"wrong\"}")) {
+            http.perform(post("/api/auth/token").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+        }
+        http.perform(post("/api/auth/token").contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"maker\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("password"));
+        assertThatThrownBy(() -> new TokenApi.Signing().tokenKey("too-short")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(new TokenApi.Signing().tokenKey("").getEncoded()).hasSize(32).isNotEqualTo(new TokenApi.Signing().tokenKey("").getEncoded());
     }
 
     @Test
@@ -466,6 +523,27 @@ class WireServicePostgresTest {
         assertThat(written.keySet()).containsExactly("WIRESETL.D20260615.dat", "WIRESETL.D20260616.dat");
         assertThat(written.get("WIRESETL.D20260615.dat")).contains(wire.messageId());
         assertThat(written.get("WIRESETL.D20260616.dat").lines()).hasSize(2);
+    }
+
+    private String token(String username, String password) throws Exception {
+        var response = http.perform(post("/api/auth/token").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(new TokenApi.Credentials(username, password))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.tokenType").value("Bearer")).andExpect(jsonPath("$.expiresIn").value(900))
+                .andExpect(header().string("Cache-Control", containsString("no-store"))).andReturn().getResponse();
+        return json.readTree(response.getContentAsString()).get("accessToken").asText();
+    }
+
+    private static RequestPostProcessor bearer(String token) {
+        return request -> {
+            request.addHeader("Authorization", "Bearer " + token);
+            return request;
+        };
+    }
+
+    private void refused(String token) throws Exception {
+        http.perform(get(WIRES).with(bearer(token))).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_TOKEN"))
+                .andExpect(header().string("WWW-Authenticate", containsString("invalid_token")));
     }
 
     private static Map<String, String> files(Path directory) throws Exception {

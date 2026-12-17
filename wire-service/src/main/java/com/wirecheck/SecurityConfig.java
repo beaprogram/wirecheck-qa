@@ -17,6 +17,9 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.JdbcUserDetailsManager;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsUtils;
 
@@ -40,18 +43,27 @@ class SecurityConfig {
     @Bean
     @Order(1)
     SecurityFilterChain api(HttpSecurity http, ObjectMapper json) throws Exception {
+        AuthenticationEntryPoint signIn = (request, response, error) -> {
+            response.addHeader("WWW-Authenticate", "Bearer realm=\"WireCheck\"");
+            response.addHeader("WWW-Authenticate", "Basic realm=\"WireCheck\"");
+            writeProblem(response, json, HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED", "Sign in with a demo user.");
+        };
         http.securityMatcher("/api/**")
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
                 .csrf(csrf -> csrf.disable())
-                .httpBasic(basic -> basic.authenticationEntryPoint((request, response, error) -> {
-                    response.setHeader("WWW-Authenticate", "Basic realm=\"WireCheck\"");
-                    writeProblem(response, json, HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED", "Sign in with a demo user.");
-                }))
-                .exceptionHandling(errors -> errors.accessDeniedHandler((request, response, error) ->
+                .oauth2ResourceServer(tokens -> tokens.jwt(jwt -> jwt.jwtAuthenticationConverter(roles()))
+                        .authenticationEntryPoint((request, response, error) -> {
+                            response.setHeader("WWW-Authenticate", "Bearer realm=\"WireCheck\", error=\"invalid_token\"");
+                            writeProblem(response, json, HttpStatus.UNAUTHORIZED, "INVALID_TOKEN",
+                                    "The access token is not valid or has expired. Request a new one.");
+                        }))
+                .httpBasic(basic -> basic.authenticationEntryPoint(signIn))
+                .exceptionHandling(errors -> errors.authenticationEntryPoint(signIn).accessDeniedHandler((request, response, error) ->
                         writeProblem(response, json, HttpStatus.FORBIDDEN, "ACCESS_DENIED", "This role cannot perform that action.")))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(request -> "POST".equals(request.getMethod()) && CorsUtils.isCorsRequest(request)).denyAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/token").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/wires", "/api/v1/wires/*/confirm-duplicate").hasRole("MAKER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/wires/*/approve", "/api/v1/wires/*/reject",
                                 "/api/v1/wires/*/release").hasRole("CHECKER")
@@ -78,6 +90,15 @@ class SecurityConfig {
                 .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
                 .csrf(Customizer.withDefaults());
         return http.build();
+    }
+
+    private static JwtAuthenticationConverter roles() {
+        var authorities = new JwtGrantedAuthoritiesConverter();
+        authorities.setAuthoritiesClaimName(TokenApi.ROLES);
+        authorities.setAuthorityPrefix("ROLE_");
+        var converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(authorities);
+        return converter;
     }
 
     private static void writeProblem(HttpServletResponse response, ObjectMapper json, HttpStatus status,
