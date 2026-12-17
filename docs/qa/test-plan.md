@@ -19,7 +19,7 @@ is deployed. The service uses synthetic Maritime Harbour Bank data.
 | 2 | Review the strategy, cases, traceability, data, environments, and recorded defects. | Approve the release plan and confirm which scenarios remain manual or planned. |
 | 3 | Run [HTTP automation](api-automation.md) with schemas, isolated fixtures, and smoke/regression/API groups. | Verify every API route, its negative cases, and the concurrency outcome. |
 | 4 | Run the [Cucumber business scenarios](bdd-scenarios.md) with shared HTTP steps. | Review Gherkin and save actual scenario and report results. See the [planted-bug evidence](../evidence/phase4-mutation-check.md). |
-| 5 | Add Selenium page objects and headless browser checks. | Verify role flows, forms, queues, XML, and pagination in a real browser. |
+| 5 | Run the [Selenium browser suite](ui-automation.md) in headless Chrome. | Verify role flows, forms, queues, XML, and pagination in a real browser. See the [planted-bug evidence](../evidence/phase5-ui-mutation-check.md). |
 | 6 | Run the JMeter workload against a dedicated Compose instance. | Save measured output and pass post-load wire and balance reconciliation. |
 | 7 | Add push/PR and scheduled pipelines, migration checkpoints, upgrade verification, and PAT workflow. | Retain actual CI evidence and identify any missing prior-release upgrade baseline. |
 | 8 | Add the Postman collection, Newman run, and exploratory session template. | Retain collection evidence and the owner's completed exploratory note when available. |
@@ -80,6 +80,6 @@ Tests run: 66, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
-The release still needs the browser suite, measured
+The release still needs measured
 load results, and deployment evidence scheduled above. The repository has
 no prior release tag for the data-preserving upgrade case.

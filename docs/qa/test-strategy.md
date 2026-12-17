@@ -17,13 +17,13 @@ partial returns, and real customer or sanctions data.
 | Integration | Spring Boot, MockMvc, Flyway and Testcontainers PostgreSQL exercise the application and database together. | Migrations and seeds, authorization and error mapping, idempotent submissions, row-version conflicts, reservations, audit immutability, and transaction rollback. |
 | HTTP API | The [REST Assured suite](api-automation.md) drives the running service, with TestNG groups for selective execution. Use JSON Schema and the teaching XSDs to verify response shape. | Endpoint contracts, authentication and role rules, idempotency headers, failures, concurrent approval, and original references in payment messages. |
 | Business scenarios | The [Cucumber scenarios](bdd-scenarios.md) describe business outcomes in Gherkin and reuse the HTTP client. | Approval, funds, retries and duplicates, screening, value dates, settlement, and returns. |
-| Browser end-to-end | The planned Selenium suite exercises real sign-in sessions, controls, and navigation. Use page objects and existing `data-testid` attributes. | Role queues, wire entry, inline errors, audit timeline, XML, status filters, and pagination. |
+| Browser end-to-end | The [Selenium suite](ui-automation.md) exercises real sign-in sessions, controls, and navigation. It uses page objects and the existing `data-testid` attributes. | Role queues, wire entry, inline errors, audit timeline, XML, status filters, and pagination. |
 | Performance | The planned JMeter CLI run generates repeatable HTTP traffic. Follow it with independent balance and wire-count reconciliation. | Creation and read load, repeated idempotency keys, errors, latency distribution, throughput, and exactly-once effects. |
 | Manual and exploratory | The Compose UI, Swagger UI, and curl support early functional checks. The planned Postman collection adds a repeatable session and Newman run. | Visible error wording, edge sequences, keyboard navigation, unexpected state combinations, and targeted defect retests. |
 
 Use hosted GitHub Actions to verify changes and retain reports. Use Jenkins
 for the scheduled regression run. Publish machine-readable results where
-available and link the evidence from the release record. Workflow, browser,
+available and link the evidence from the release record. Workflow
 and performance suites are scheduled in the [release plan](test-plan.md).
 
 ## Test types and gates

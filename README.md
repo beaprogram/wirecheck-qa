@@ -59,6 +59,7 @@ The Spring Boot parent pins the managed Spring, JDBC, Flyway, JUnit, AssertJ, an
 
 To run the separate HTTP tests, use the [API automation instructions](docs/qa/api-automation.md).
 The [business scenarios](docs/qa/bdd-scenarios.md) describe the payment rules in Gherkin and run the same way.
+The [browser suite](docs/qa/ui-automation.md) runs the operator pages in headless Chrome.
 The runner provisions its own disposable app and PostgreSQL database.
 
 ## Processing and scope

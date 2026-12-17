@@ -34,8 +34,8 @@ Use `bdd` for the scenarios alone. Use `full` as the single CI target. It runs
 the API tests and the scenarios in one Maven pass through the `full-tests`
 profile. Both suites run even if the first one fails, and any failure fails the build.
 
-`full` applies no group filter, so it includes every API test. Today that is the
-same set as the `regression` group.
+`full` includes every API test, which today is the same set as the `regression`
+group. It leaves out the [browser suite](ui-automation.md), which needs Chrome.
 
 The runner uses the same disposable app and database as the TestNG groups. It
 saves `cucumber.html`, `cucumber.json`, and the Surefire XML under
