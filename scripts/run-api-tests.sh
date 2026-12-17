@@ -54,7 +54,8 @@ docker exec "$container" pg_isready -h 127.0.0.1 -q
 bind=127.0.0.1
 if [[ -n "$remote" && $(uname) == Linux ]]; then bind=0.0.0.0; fi
 java_bin=${JAVA_HOME:+$JAVA_HOME/bin/}java
-"$java_bin" -cp "wire-service/target/test-classes:wire-service/target/classes:$(<"$run/classpath")"     com.wirecheck.QaApplication --spring.profiles.active=qa --server.address="$bind" --server.port=0     > "$run/app.log" 2>&1 &
+"$java_bin" -cp "wire-service/target/test-classes:wire-service/target/classes:$(<"$run/classpath")"     com.wirecheck.QaApplication --spring.profiles.active=qa --server.address="$bind" --server.port=0 \
+    --wirecheck.settlement.cron=- --wirecheck.settlement.directory="$run/settlement-files"     > "$run/app.log" 2>&1 &
 app_pid=$!
 
 port=

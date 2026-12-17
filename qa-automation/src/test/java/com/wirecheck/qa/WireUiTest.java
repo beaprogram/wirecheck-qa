@@ -1,6 +1,7 @@
 package com.wirecheck.qa;
 
 import com.wirecheck.qa.ApiEnvironment.Role;
+import com.wirecheck.qa.utils.SettlementFile;
 import io.restassured.response.Response;
 import org.testng.IHookCallBack;
 import org.testng.IHookable;
@@ -10,12 +11,15 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import static com.wirecheck.qa.ApiClient.json;
 import static com.wirecheck.qa.ApiEnvironment.Role.*;
 import static com.wirecheck.qa.Fixtures.*;
 import static org.testng.Assert.*;
@@ -215,6 +219,29 @@ public class WireUiTest implements IHookable {
         assertEquals(new HashSet<>(list.statuses()), Set.of("PENDING_APPROVAL"));
         assertTrue(Collections.disjoint(first, list.references()), "Pages must not repeat wires");
         assertEquals(list.previous().references(), first);
+    }
+
+    @Test(groups = "ui")
+    public void carriesAReleasedWireIntoTheNightlySettlementFile() {
+        fixtures.freeze(Instant.parse("2026-09-14T15:00:00Z"));
+        try {
+            String debtor = fixtures.account();
+            Response wire = fixtures.create(domestic(debtor, "9876.54"));
+            var checkerView = new WirePage(signedIn(CHECKER)).open(wire.path("id")).act("release-wire");
+            assertEquals(checkerView.status(), "RELEASED");
+            api.iso(COMPLIANCE, "pacs002", status(wire, "ACSC")).then().spec(json(200, "wire"));
+            assertEquals(checkerView.open(wire.path("id")).status(), "SETTLED");
+
+            fixtures.freeze(Instant.parse("2026-09-15T02:00:00Z"));
+            SettlementFile file = fixtures.settlementFile("2026-09-14");
+            SettlementChecks.assertControls(file);
+            assertEquals(file.details().size(), 1);
+            SettlementChecks.assertMatchesPacs008(SettlementChecks.detail(file, wire), api.pacs008(wire.path("id")));
+            SettlementChecks.assertMoney(file.trailer().number("TRL-HASH-TOTAL"), new BigDecimal("9876.54"), "Hash total");
+            fixtures.assertBalances(debtor, "20123.46", "0.00");
+        } finally {
+            fixtures.resetClock();
+        }
     }
 
     private String reference(String id) {

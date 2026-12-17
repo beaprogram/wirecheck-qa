@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Checks the shipped image: startup order, end-to-end journeys, post-application tests, and an upgrade.
-# Usage: run-release-tests.sh [Maven options]. Set BASELINE to the revision to upgrade from.
+# Usage: run-release-tests.sh [Maven options]
+# The upgrade starts from the latest v* tag before HEAD. Set BASELINE to a tag or commit to override it.
 set -euo pipefail
 umask 077
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-baseline=$(git rev-parse --short "${BASELINE:-110d46e}")
+# HEAD^ keeps a tagged release from being upgraded from itself.
+baseline=${BASELINE:-$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)}
+if [[ -z "$baseline" ]]; then printf 'No v* tag before HEAD. Fetch the tags or set BASELINE.\n' >&2; exit 2; fi
+baseline_commit=$(git rev-parse --short --verify "$baseline^{commit}")
 revision=$(git rev-parse --short HEAD)
 if [[ -n "$(git status --porcelain -- Dockerfile docker-compose.yml pom.xml wire-service)" ]]; then revision=$revision-modified; fi
 remote=
@@ -62,12 +66,12 @@ suite() {
     fi
 }
 
-printf 'Release %s, upgrade baseline %s\n' "$revision" "$baseline" | tee "$run/summary.txt"
+printf 'Release %s, upgrade baseline %s (%s)\n' "$revision" "$baseline" "$baseline_commit" | tee "$run/summary.txt"
 current=wirecheck-release:$revision
-previous=wirecheck-release:$baseline
+previous=wirecheck-release:$baseline_commit
 docker build -q --build-arg "REVISION=$revision" -t "$current" . > "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; fail "Build $current"; }
 mkdir "$run/baseline"
-git archive "$baseline" | tar -x -C "$run/baseline"
+git archive "$baseline_commit" | tar -x -C "$run/baseline"
 docker build -q -t "$previous" "$run/baseline" >> "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; fail "Build $previous"; }
 rm -rf "$run/baseline"
 pass "Built both images"
@@ -105,16 +109,24 @@ post checker "wires/$released/release" >/dev/null
 pending=$(submit upgrade-pending 11000.00 'Fixture Upgrade Pending' 7002)
 held=$(submit upgrade-held 60.00 'Fixture Screening Match' 7003)
 approved=$(submit upgrade-approved 80.00 'Fixture Upgrade Approved' 7004)
+settled=$(submit upgrade-settled 90.10 'Fixture Upgrade Settled' 7005)
+post checker "wires/$settled/release" >/dev/null
+# The image has no test clock. This settles the wire a week ago, so its business date is already closed.
+stack exec -T db psql -q -v ON_ERROR_STOP=1 -U wirecheck -d wirecheck -c "WITH wire AS (
+    UPDATE wires SET status = 'SETTLED', version = version + 1 WHERE id = '$settled' RETURNING id)
+    INSERT INTO wire_events (wire_id, from_status, to_status, actor, reason, occurred_at)
+    SELECT id, 'RELEASED', 'SETTLED', 'compliance', 'PACS002_SETTLED', now() - interval '7 days' FROM wire"
 snapshot() {
     get accounts/00000000-0000-4000-8000-000000000101 | jq -S .
-    for id in "$released" "$pending" "$held" "$approved"; do get "wires/$id" | jq -S .; get "wires/$id/events" | jq -S .; done
+    for id in "$released" "$pending" "$held" "$approved" "$settled"; do get "wires/$id" | jq -S .; get "wires/$id/events" | jq -S .; done
     get "wires/$released/pacs008"
 }
 snapshot > "$run/before-upgrade.txt"
+export WIRECHECK_SETTLEMENT_CRON='*/5 * * * * *'
 start "$current"
 snapshot > "$run/after-upgrade.txt"
 diff "$run/before-upgrade.txt" "$run/after-upgrade.txt" > "$run/upgrade.diff" || fail "The upgrade changed existing records"
-pass "The upgrade keeps 4 wires, their audit events, the message file, and the balance"
+pass "The upgrade keeps 5 wires, their audit events, the message file, and the balance"
 history > "$run/migrations-after-upgrade.txt"
 head -n "$(wc -l < "$run/migrations-baseline.txt")" "$run/migrations-after-upgrade.txt" | cmp -s - "$run/migrations-baseline.txt" \
     || fail "The upgrade changed an applied migration"
@@ -124,3 +136,19 @@ post checker "wires/$pending/approve" | jq -e '.status == "APPROVED"' >/dev/null
 post checker "wires/$approved/release" | jq -e '.status == "RELEASED"' >/dev/null || fail "Release a wire created before the upgrade"
 pass "Wires created before the upgrade can be approved and released"
 suite pat-after-upgrade pat "$@"
+
+# The schedule runs every five seconds here. Later runs and a restart must leave the files as they are.
+files() { stack cp app:/data/settlement "$run/$1" >> "$run/compose.log" 2>&1; }
+for ((i=0; i<30; i++)); do
+    if [[ -n "$(stack exec -T app ls /data/settlement)" ]]; then break; fi
+    sleep 1
+done
+sleep 2
+files settlement-files
+stack restart app >> "$run/compose.log" 2>&1
+start "$current"
+sleep 7
+files settlement-files-later
+diff -r "$run/settlement-files" "$run/settlement-files-later" > "$run/settlement.diff" || fail "A later run changed a settlement file"
+pass "The scheduled job writes $(ls "$run/settlement-files" | wc -l | xargs) settlement files and never rewrites them"
+suite settlement-job settlement-job "-Dsettlement.files=$run/settlement-files" "-Dsettlement.wire=$settled" "$@"

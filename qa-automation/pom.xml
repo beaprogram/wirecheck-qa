@@ -77,13 +77,16 @@
     <dependency>
       <groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-support</artifactId><scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>test</scope>
+    </dependency>
   </dependencies>
   <build>
     <testResources>
       <testResource><directory>src/test/resources</directory></testResource>
       <testResource>
         <directory>${project.basedir}/../wire-service/src/main/resources</directory>
-        <includes><include>iso/pacs008.xsd</include></includes>
+        <includes><include>iso/pacs008.xsd</include><include>copybook/WIRESETL.cpy</include></includes>
       </testResource>
     </testResources>
     <plugins>
@@ -144,7 +147,7 @@
         <plugins>
           <plugin>
             <groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId>
-            <configuration><excludedGroups>ui,e2e,pat</excludedGroups></configuration>
+            <configuration><excludedGroups>ui,e2e,pat,settlement-job</excludedGroups></configuration>
             <dependencies>
               <dependency>
                 <groupId>org.apache.maven.surefire</groupId><artifactId>surefire-testng</artifactId>

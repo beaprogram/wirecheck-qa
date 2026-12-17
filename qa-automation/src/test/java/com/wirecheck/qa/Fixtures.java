@@ -1,5 +1,6 @@
 package com.wirecheck.qa;
 
+import com.wirecheck.qa.utils.SettlementFile;
 import io.restassured.http.ContentType;
 import io.restassured.mapper.ObjectMapperType;
 import io.restassured.response.Response;
@@ -54,6 +55,16 @@ final class Fixtures {
         api.fixture().contentType(ContentType.JSON)
                 .body(Map.of("name", name), ObjectMapperType.JACKSON_2)
                 .post("/qa-fixtures/watchlist").then().statusCode(204);
+    }
+
+    Response requestSettlementFile(String businessDate) {
+        return api.fixture().post("/qa-fixtures/settlement-files/{date}", businessDate);
+    }
+
+    SettlementFile settlementFile(String businessDate) {
+        Response response = requestSettlementFile(businessDate);
+        response.then().statusCode(200);
+        return SettlementFile.parse(response.asByteArray());
     }
 
     void assertBalances(String id, String available, String reserved) {

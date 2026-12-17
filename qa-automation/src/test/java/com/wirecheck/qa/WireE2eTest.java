@@ -1,6 +1,7 @@
 package com.wirecheck.qa;
 
 import com.wirecheck.qa.ApiEnvironment.Role;
+import com.wirecheck.qa.utils.SettlementFile;
 import io.restassured.path.xml.XmlPath;
 import io.restassured.response.Response;
 import org.testng.annotations.AfterMethod;
@@ -84,14 +85,14 @@ public class WireE2eTest {
     }
 
     @Test(groups = "e2e")
-    public void settlementFilesReconcileWithAccountMovements() throws IOException {
+    public void pacs008MessagesReconcileWithAccountMovements() throws IOException {
         BigDecimal cad = available(CAD_ACCOUNT);
         BigDecimal usd = available(USD_ACCOUNT);
         var wires = List.of(fixtures.create(domestic(CAD_ACCOUNT, "100.10")), fixtures.create(domestic(CAD_ACCOUNT, "10000.01")),
                 fixtures.create(domestic(CAD_ACCOUNT, "250.40")), fixtures.create(international(USD_ACCOUNT)));
         api.action(CHECKER, wires.get(1).path("id"), "approve").then().spec(json(200, "wire"));
 
-        Path folder = Path.of(System.getProperty("wirecheck.api.reports", "target"), "settlement-files");
+        Path folder = Path.of(System.getProperty("wirecheck.api.reports", "target"), "pacs008-messages");
         Files.createDirectories(folder);
         var references = new HashSet<String>();
         BigDecimal cadInFiles = BigDecimal.ZERO;
@@ -124,6 +125,28 @@ public class WireE2eTest {
         api.iso(COMPLIANCE, "pacs004", returned(wires.get(1), "10000.01")).then().spec(json(200, "wire"));
         assertMoney(cad.subtract(available(CAD_ACCOUNT)), new BigDecimal("100.10"));
         assertMoney(usd.subtract(available(USD_ACCOUNT)), new BigDecimal("25.00"));
+    }
+
+    /** Reads the files that the scheduled job wrote in the shipped image. The release script provides them. */
+    @Test(groups = "settlement-job")
+    public void scheduledJobWritesTheWireToExactlyOneFile() throws IOException {
+        Response wire = api.wire(System.getProperty("settlement.wire"));
+        wire.then().spec(json(200, "wire")).body("status", equalTo("SETTLED"));
+        var found = new ArrayList<SettlementFile>();
+        String previous = "";
+        try (var paths = Files.list(Path.of(System.getProperty("settlement.files")))) {
+            for (Path path : paths.sorted().toList()) {
+                SettlementFile file = SettlementFile.parse(Files.readAllBytes(path));
+                SettlementChecks.assertControls(file);
+                String date = file.header().text("HDR-BUSINESS-DATE");
+                assertEquals(path.getFileName().toString(), "WIRESETL.D" + date + ".dat");
+                assertTrue(date.compareTo(previous) > 0);
+                previous = date;
+                if (!file.details().isEmpty()) found.add(file);
+            }
+        }
+        assertEquals(found.size(), 1, "Files with a detail record");
+        SettlementChecks.assertMatchesPacs008(SettlementChecks.detail(found.getFirst(), wire), api.pacs008(wire.path("id")));
     }
 
     private BigDecimal available(String account) {
