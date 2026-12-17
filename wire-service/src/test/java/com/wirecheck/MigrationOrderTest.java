@@ -44,7 +44,7 @@ class MigrationOrderTest {
         assertThat(count("accounts")).isEqualTo(4);
         assertThat(count("sanctions_watchlist")).isEqualTo(1);
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class))
-                .containsExactly("1", "2");
+                .containsExactly("1", "2", "3");
     }
 
     @Test

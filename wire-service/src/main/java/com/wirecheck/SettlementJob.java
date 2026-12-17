@@ -8,6 +8,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -69,14 +71,36 @@ class SettlementJob {
         return file;
     }
 
-    private Optional<LocalDate> lastWritten() throws IOException {
-        if (!Files.isDirectory(directory)) {
-            return Optional.empty();
+    /** Lists the files, newest first. */
+    List<FileEntry> files() throws IOException {
+        var entries = new ArrayList<FileEntry>();
+        for (Path file : paths()) {
+            String name = file.getFileName().toString();
+            entries.add(new FileEntry(name, LocalDate.parse(name.substring(10, 18), DateTimeFormatter.BASIC_ISO_DATE), Files.size(file)));
         }
-        try (var files = Files.list(directory)) {
-            return files.map(file -> file.getFileName().toString()).filter(name -> name.matches(FILE_NAME))
-                    .map(name -> LocalDate.parse(name.substring(10, 18), DateTimeFormatter.BASIC_ISO_DATE))
-                    .max(LocalDate::compareTo);
+        entries.sort(Comparator.comparing(FileEntry::businessDate).reversed());
+        return entries;
+    }
+
+    /** Only the demo reset deletes files, because it also deletes the wires in them. */
+    synchronized void deleteFiles() throws IOException {
+        for (Path file : paths()) {
+            Files.deleteIfExists(file);
         }
     }
+
+    private List<Path> paths() throws IOException {
+        if (!Files.isDirectory(directory)) {
+            return List.of();
+        }
+        try (var files = Files.list(directory)) {
+            return files.filter(file -> file.getFileName().toString().matches(FILE_NAME)).toList();
+        }
+    }
+
+    private Optional<LocalDate> lastWritten() throws IOException {
+        return files().stream().findFirst().map(FileEntry::businessDate);
+    }
+
+    public record FileEntry(String name, LocalDate businessDate, long bytes) {}
 }

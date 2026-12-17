@@ -61,6 +61,19 @@ class WireStore {
                 .param("name", normalizedName).query(Boolean.class).single();
     }
 
+    int watchlistEntries() {
+        return jdbc.sql("SELECT count(*) FROM sanctions_watchlist").query(Integer.class).single();
+    }
+
+    List<LocalDate> holidays() {
+        return jdbc.sql("SELECT holiday_date FROM business_holidays ORDER BY holiday_date").query(LocalDate.class).list();
+    }
+
+    String schemaVersion() {
+        return jdbc.sql("SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1")
+                .query(String.class).single();
+    }
+
     boolean isScreeningCleared(UUID wireId) {
         return jdbc.sql("""
                 SELECT EXISTS (SELECT 1 FROM wire_events WHERE wire_id = :id AND from_status = 'ON_HOLD'

@@ -102,7 +102,7 @@ class WireServicePostgresTest {
     @Test
     void appliesMigrationsSeedsCredentialsAndProtectsAuditRows() throws Exception {
         assertThat(jdbc.queryForObject("SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1", String.class))
-                .isEqualTo("2");
+                .isEqualTo("3");
         assertThat(jdbc.queryForObject("SHOW server_version_num", Integer.class)).isBetween(160000, 169999);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_users WHERE password_hash LIKE '$2%'", Integer.class)).isEqualTo(3);
         assertThat(store.isHoliday(java.time.LocalDate.parse("2027-12-28"))).isTrue();

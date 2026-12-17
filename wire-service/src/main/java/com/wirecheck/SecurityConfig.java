@@ -68,6 +68,7 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/wires/*/approve", "/api/v1/wires/*/reject",
                                 "/api/v1/wires/*/release").hasRole("CHECKER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/wires/*/compliance-decision", "/api/v1/iso/**").hasRole("COMPLIANCE")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/demo-reset").hasRole("OPERATOR")
                         .anyRequest().authenticated());
         return http.build();
     }

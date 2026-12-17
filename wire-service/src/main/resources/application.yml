@@ -13,6 +13,11 @@ wirecheck:
   token:
     # Empty means a random key, so tokens stop working after a restart. Set one to share it between instances.
     key: ${WIRECHECK_TOKEN_KEY:}
+  # Bcrypt hashes of the two machine users of a hosted demo. Without a hash, that user does not exist.
+  pat:
+    password-hash: ${WIRECHECK_PAT_PASSWORD_HASH:}
+  reset:
+    password-hash: ${WIRECHECK_RESET_PASSWORD_HASH:}
   settlement:
     cron: ${WIRECHECK_SETTLEMENT_CRON:0 0 23 * * *}
     directory: ${WIRECHECK_SETTLEMENT_DIRECTORY:settlement-files}
