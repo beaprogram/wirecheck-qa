@@ -7,7 +7,7 @@ and timing that only a real clock shows.
 
 | Item | Plan |
 | --- | --- |
-| Revision | `v0.9.0` (`c6fe45a`). Confirm with `/actuator/info` before starting. |
+| Revision | The code of `v0.9.0` (`c6fe45a`). Each push to `main` redeploys the demo, so `/actuator/info` may name a later commit. Record it, and check that `git diff --stat v0.9.0 <commit> -- wire-service Dockerfile` is empty. |
 | Environment | The [live demo](https://wirecheck.onrender.com) on the Render free tier. A local Compose copy of the same tag for area 4 only. |
 | Time box | 60 minutes |
 | Tester | The maintainer |
