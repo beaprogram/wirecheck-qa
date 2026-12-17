@@ -19,7 +19,7 @@ existing and planned checks, the table identifies the coverage already present.
 | BR-08 Screening holds and compliance decisions | WC-22, WC-23, WC-24, WC-25 | [Domain][domain] case-insensitive matching and [Postgres][postgres] hold, clearance, late rescreen, and rejection. [HTTP API][api] covers rescreening at approval and release. [Cucumber][bdd] covers all four cases, including WC-25 rescreening at approval and release. [Browser][ui] covers the hold queue. | None for release 1.0 |
 | BR-09 Teaching XML, settlement, rejection, and return | WC-26, WC-27, WC-28, WC-29, WC-30, WC-31 | [XML][xml] schema/parser checks and [Postgres][postgres] release, statuses, references, and returns. [Browser][ui] covers the visible XML. [Release E2E][e2e] reconciles message files with balances. | None for release 1.0 |
 | BR-10 Optimistic approval and one reservation | WC-32 | [Postgres][postgres] stale version and racing approvals | HTTP concurrency verified |
-| BR-12 Nightly settlement file | WC-45, WC-46, WC-47, WC-48, WC-49, WC-50 | [Writer][writer] literal records and overflow. [Postgres][postgres] cutoff, missed nights, and existing files. [Settlement][settlement] reads the file through the copybook and reconciles it with the database and `pacs.008`. [Browser][ui] covers the journey, and the [release script][release] covers the scheduled job. | None for release 1.0 |
+| BR-12 Nightly settlement file | WC-45, WC-46, WC-47, WC-48, WC-49, WC-50, WC-51 | [Writer][writer] literal records and overflow. [Postgres][postgres] cutoff, missed nights, and existing files. [Settlement][settlement] reads the file through the copybook and reconciles settlements, returns, and the net movement per account with the database and `pacs.008`. [Browser][ui] covers the journey, and the [release script][release] covers the scheduled job. | None for release 1.0 |
 
 ## System and release requirements
 
@@ -31,7 +31,7 @@ existing and planned checks, the table identifies the coverage already present.
 | SYS-04 Operator UI, queue, form errors, and timeline | WC-37, WC-38, WC-39 | [Postgres][postgres] server-rendered templates and authorization checks. [Browser][ui] covers forms, queues, timeline, and paging. | Other browsers, small screens, and a full accessibility review |
 | SYS-05 Build verification and release migration order | WC-40, WC-41, WC-42 | [Postgres][postgres] clean startup with Flyway head and actuator health. [MigrationOrder][order] checks each migration. The [release script][release] checks startup order, restart, and an upgrade from the latest tag. | Smoke-first workflow |
 | SYS-06 Performance and post-run reconciliation | WC-44 | [Postgres][postgres] transactional correctness under focused race tests | JMeter workload, measured results, and independent reconciliation |
-| SYS-07 Post-application testing | WC-43 | [PAT][pat] runs against the local image before and after an upgrade. | PAT against an approved deployed demo |
+| SYS-07 Post-application testing | WC-43 | [PAT][pat] runs against the local image before and after an upgrade. | PAT against the hosted deployment in Phase 8 |
 
 ## Independent HTTP automation
 

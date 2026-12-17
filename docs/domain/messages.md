@@ -8,6 +8,8 @@ WireCheck's XML is modelled on ISO 20022. Its schemas are simplified teaching su
 | Status report | `ACSC` settles a released wire. `RJCT` rejects a released wire and restores its debited funds. | [pacs002.xsd](../../wire-service/src/main/resources/iso/pacs002.xsd) |
 | Payment return | Reverses the full amount of a settled wire in the same currency. | [pacs004.xsd](../../wire-service/src/main/resources/iso/pacs004.xsd) |
 
+The credit transfer also carries a UETR, the unique reference that follows a payment from end to end. WireCheck uses the wire ID, which is a random version 4 UUID. Wires released before `v0.6.1` have no `UETR` element in their stored message.
+
 The status report and return must reference the original wire by both message ID and end-to-end ID. The application checks the prior state and records the movement and audit entry in the same database transaction. A repeated settlement or matched return has no additional balance effect.
 
 ## Settle and return a released wire

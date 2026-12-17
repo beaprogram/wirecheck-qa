@@ -44,11 +44,11 @@ The script stops at the first failed step.
 | 2 | An empty database receives every migration in version order, and the app reports healthy. | WC-41 |
 | 3 | The end-to-end and PAT suites pass. | WC-26 to WC-29, WC-43 |
 | 4 | A restart applies no migration again. | WC-41 |
-| 5 | The baseline image starts on a new database and creates released, pending, held, approved, and settled wires. | WC-42 |
+| 5 | The baseline image starts on a new database and creates released, pending, held, approved, settled, and returned wires. | WC-42 |
 | 6 | The current image starts on that database. The wires, audit events, message file, and balance are unchanged. | WC-42 |
 | 7 | Applied migrations are unchanged, and the number of new migrations is recorded. | WC-42 |
 | 8 | Wires created before the upgrade can be approved and released, and PAT passes again. | WC-42, WC-43 |
-| 9 | The scheduled job writes the [settlement files](../domain/settlement-file.md) in the shipped image. Later runs and a restart do not change them. The settled wire is in exactly one file. | WC-49, WC-50 |
+| 9 | The scheduled job writes the [settlement files](../domain/settlement-file.md) in the shipped image. Later runs and a restart do not change them. The settled wire and the returned wire are in exactly one file. | WC-49, WC-50 |
 
 [MigrationOrderTest](../../wire-service/src/test/java/com/wirecheck/MigrationOrderTest.java)
 runs with `./mvnw -B clean verify`. It stops after V1 to check the empty schema and the
@@ -82,7 +82,7 @@ The messages are saved in `.local/release.RUN/e2e/pacs008-messages`.
 ## Settlement file in the shipped image
 
 The image has no test clock, and a business date closes only at its 16:00 cutoff. The script
-therefore changes one wire in its own database so that it settled seven days earlier. It then
+therefore changes two wires in its own database so that they settled seven days earlier, and returns one of them. It then
 runs the job every five seconds. The settlement files are saved in `.local/release.RUN/settlement-files`.
 
 The journey from API entry through browser release and settlement to a parsed file needs the test
@@ -130,15 +130,15 @@ WIRECHECK_REVISION=$(git rev-parse --short HEAD) docker compose up -d --build
 
 ## Limits
 
-- `v0.5.0` and `v0.6.0` both use V1 and V2. The upgrade shows that the
+- Every tag so far uses V1 and V2. The upgrade shows that the
   new app works with existing data, but it has no new migration to apply.
-- PAT has run only against local containers. No deployed demo exists yet.
+- PAT has run only against local containers. The hosted deployment is planned for Phase 8.
 - The upgrade stops the app before the new version starts. Running two versions side by
   side is not tested.
 
 ## Verified baseline
 
-Both runs used the image built from `f52aae1` and upgraded from `v0.5.0`.
+Both runs used the image built from `838ec8e` and upgraded from `v0.6.0`.
 
 | Run | End to end | PAT | PAT after the upgrade | Settlement job | Deployment steps |
 | --- | --- | --- | --- | --- | --- |

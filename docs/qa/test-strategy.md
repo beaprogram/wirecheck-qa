@@ -57,7 +57,7 @@ been agreed and measured.
 
 | Risk | Primary control | Evidence |
 | --- | --- | --- |
-| A settlement file loses a wire or shifts a field | Copybook-driven parsing, control totals, and reconciliation | Parsed records compared with the database and `pacs.008` |
+| A settlement file loses a settlement or a return, or shifts a field | Copybook-driven parsing, control totals, and reconciliation | Parsed records and net movement per account compared with the database and `pacs.008` |
 | Simultaneous actions debit, reserve, or credit twice | Concurrent requests and state-version checks | HTTP outcomes, one winning transition, and before/after balances |
 | A cutoff or calendar error assigns the wrong value date | Injected clock and explicit Halifax local-time boundaries | Chosen instant, zone, expected value date, and applicable holiday |
 | A maker or checker bypasses approval or a hold | Role-separated sessions and invalid-transition assertions | Response code, resulting state, and unchanged balances |

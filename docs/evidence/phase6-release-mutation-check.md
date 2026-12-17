@@ -55,8 +55,27 @@ tests, the API suite, and the browser suite with local Chrome.
 
 - The wrong total in fault 7 is a positive number that fits its field, so only the comparison finds it.
   The browser journey has one small wire and cannot show this fault.
-- Faults 8 and 9 keep every record at 350 bytes, so a length check alone would pass.
+- Faults 8 and 9 keep every record at its full length, so a length check alone would pass.
 - The service tests do not read the copybook. The API and browser suites do, and they find fault 9.
+
+## Omitted return
+
+`v0.6.1` writes returned wires to the file. In a copy of the code committed as `838ec8e`, the job
+left the return records out. The trailer still agreed with the records that were written, so the file
+was valid on its own.
+
+| Fault | Service, 76 tests | API, 37 tests | Browser, 13 tests |
+| --- | ---: | ---: | ---: |
+| None | 0 failed | 0 failed | 0 failed |
+| 10. The return records are omitted | 1 failed | 3 failed | 0 failed |
+
+| Test | Message |
+| --- | --- |
+| `reconcilesEachMovementWithTheDatabaseAndItsMessage` | The net movement of the account is 10359.52 in the file and 10350.52 in the ledger. |
+| `writesAReturnAfterCutoffToTheNextFile` | Hash total is 0.00, expected 123.45. |
+| `writesEachMovementOnceAndCatchesUpOnMissedNights` | The record types are H, D, T, expected H, D, R, T. |
+
+The browser journey settles one wire and does not return it, so it cannot show this fault.
 
 ## PAT with missing settings
 
