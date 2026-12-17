@@ -44,6 +44,7 @@ The first three passed or looked complete, and were found by reading the output 
 | The first Jenkins build ran the `smoke` profile instead of `load`, so no speed limit was checked. | A new job's first build has no parameter variables in the shell, and the script falls back to `smoke`. | Read the value from `params`. The build above confirms it on a new job. |
 | The secret scan reported no leaks after reading 0 commits. | The repository folder was empty inside the container. | Copy the repository in, and fail if commits were left out. |
 | The API job of the [next run](https://github.com/beaprogram/wirecheck-qa/actions/runs/50142792158) failed before any test started. | Maven Central refused downloads with HTTP 429. The saved Maven cache was incomplete, and a short plugin name caused ten extra lookups. | The first job fills the cache for the others, and the script uses the full plugin name. With that cache, the `full` and `ui` runs pass with Maven offline. |
+| The Allure report of that run showed 26 tests, all passed, although the API results were missing. | The report used whatever results it found. | The report job fails when a suite has no results, and such a report is not published. |
 
 ## Secret scan
 

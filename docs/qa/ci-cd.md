@@ -30,8 +30,8 @@ something can write to GitHub.
 
 ## Test report
 
-The [latest report from `main`](https://beaprogram.github.io/wirecheck-qa/) is published even when a suite fails. Each
-pull request keeps its own report as the `allure-report` artifact.
+The [latest report from `main`](https://beaprogram.github.io/wirecheck-qa/) includes failed tests. If a suite has
+no results at all, the job fails and the last complete report stays online. Each pull request keeps its own report as the `allure-report` artifact.
 
 Allure counts a test that runs twice as one test with a retry, although WireCheck never retries a failed test. The
 repeats are the smoke group, the second browser mode, and PAT after the upgrade. The main view shows the latest
