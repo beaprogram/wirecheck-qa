@@ -138,7 +138,7 @@ WIRECHECK_REVISION=$(git rev-parse --short HEAD) docker compose up -d --build
 
 ## Verified baseline
 
-Both runs used the image built from `838ec8e` and upgraded from `v0.6.0`.
+Both runs used the image built from `6c6a13c` and upgraded from `v0.6.1`.
 
 | Run | End to end | PAT | PAT after the upgrade | Settlement job | Deployment steps |
 | --- | --- | --- | --- | --- | --- |
