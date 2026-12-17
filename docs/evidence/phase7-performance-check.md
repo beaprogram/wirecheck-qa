@@ -29,6 +29,21 @@ The failed requests were releases that returned 422, because the reserved balanc
 The functional suites do not find this fault, and the `load` profile finds it only by chance. The `contention`
 profile was added for this reason.
 
+These runs used password sign-in. In the `contention` profile, the demo passwords had a lower bcrypt cost, because the
+normal password check kept requests from reaching the database together.
+
+The check was repeated with [token sign-in](../defect-reports/WC-D-004-password-check-limits-throughput.md) and the same
+fault in a copy of `c416e04`. The `contention` profile failed again, with 1,781 errors and a wrong balance.
+
+## Speed limits
+
+A `smoke` run with limits that it could not meet ended with an error and this output:
+
+```text
+FAIL  3 payers, p95 response time: limit < 5 ms, actual 62 ms
+FAIL  3 payers, throughput: limit >= 500 requests/s, actual 7.8 requests/s
+```
+
 ## Missing lock on the idempotency key
 
 Requests with the same key are no longer processed one at a time.

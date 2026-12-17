@@ -73,6 +73,11 @@ The runner provisions its own disposable app and PostgreSQL database.
 The [release checks](docs/qa/release-testing.md) test the Docker image itself, including startup order, an upgrade, and post-application tests.
 The [performance runs](docs/qa/performance.md) load that image with JMeter and then reconcile every balance.
 
+## Highlights
+
+- **Race condition:** Contention profile caught a planted lost-update race 475 times; normal load caught it once in 5,020 requests. The functional suites missed it. See the [planted-fault evidence](docs/evidence/phase7-performance-check.md).
+- **Throughput:** Load testing showed that the API stopped at 32 requests per second, because it checked a password hash on every request. With [short-lived tokens](docs/defect-reports/WC-D-004-password-check-limits-throughput.md), the median for 40 payers fell from 949 ms to 3 ms.
+
 ## Processing and scope
 
 - A wire over `10000.00` needs an independent checker. Smaller wires can be approved automatically. Approval moves funds from available to reserved. Release consumes the reservation. A simulated rejection after release or a full return restores the debtor balance once.

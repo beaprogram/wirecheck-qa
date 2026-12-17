@@ -49,9 +49,8 @@ Save existing wire IDs and balances before a migration upgrade test.
 Exit with required suites passing, a reconciled balance check, and a
 disposition for each open defect and blocked case. Block release for failed
 build verification, lost or duplicated funds, a role-control bypass, or an
-unverified required upgrade path. Record missing evidence as a gap. Treat
-performance observations as a baseline until a target and workload have
-been agreed and measured.
+unverified required upgrade path. Record missing evidence as a gap. The performance
+baseline must stay within its [agreed limits](performance.md#gates).
 
 ## Risk and evidence
 

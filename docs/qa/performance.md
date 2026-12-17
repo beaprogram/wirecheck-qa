@@ -36,18 +36,20 @@ Do not run these profiles against the hosted deployment.
 | Payments | The payers | Create a wire with its own key, release it, settle it, and read it. One wire in ten is returned. |
 | Reads | Half as many as the payers | List wires, list settled wires, and read an account. |
 | Repeated keys | 5 | All five send the same request with the same key at the same moment. |
+| Sign-ins | 1 | Request a new access token every five seconds. |
+
+The run signs in once for each role before it starts, and every request then sends an
+[access token](../../README.md#sign-in-to-the-api).
 
 Each user waits 0.5 to 1.5 seconds between requests. Payments use five accounts, so they often change the same
 balance. Every request checks the status code, and every payment step checks the wire status. The plan does not include
 wires that need approval, screening holds, or the browser pages.
 
-In the `contention` profile, every payment uses one account and there are no pauses. The profile also lowers the
-bcrypt cost of the demo passwords in its own database. At the normal cost, the password check spaces the requests
-out and hides races.
+In the `contention` profile, every payment uses one account and there are no pauses.
 
-## Checks after the run
+## Gates
 
-The script fails if any of these checks fails or if the app logs an error:
+Every profile fails if one of these checks fails or if the app logs an error:
 
 - No request failed.
 - The wires, releases, settlements, and returns in the database match the successful responses that JMeter received.
@@ -55,11 +57,28 @@ The script fails if any of these checks fails or if the app logs an error:
 - No wire has the same status change twice.
 - The available and reserved balance of every account equals its opening balance less its open wires.
 
-Response times do not fail a run, because no target has been agreed.
+The `load` profile also has limits for speed:
+
+| Metric, over all requests | Limit | Setting |
+| --- | --- | --- |
+| p95 response time | Less than 500 ms | `MAX_P95_MS` |
+| Median response time | Less than 200 ms | `MAX_MEDIAN_MS` |
+| Throughput | At least 15 requests/s | `MIN_THROUGHPUT` |
+
+The limits apply to the computer described below. On other hardware, change a limit or turn it off with an empty
+value, for example `MAX_P95_MS= ./scripts/run-performance-tests.sh load`. The other profiles check correctness only, unless a
+setting is given.
+
+A failed gate ends the run with an error and names the metric, the limit, and the measured value:
+
+```text
+FAIL  3 payers, p95 response time: limit < 5 ms, actual 62 ms
+FAIL  Accounts with a wrong balance: expected 0, actual 1
+```
 
 ## Verified baseline
 
-Measured on 2026-12-17 with the service code of `v0.6.1`. The app and PostgreSQL 16.16 shared a Colima virtual
+Measured on 2026-12-17 with commit `c416e04`. The app and PostgreSQL 16.16 shared a Colima virtual
 machine with 2 CPUs and 3 GiB of memory on an Apple M4. JMeter ran on the same computer, outside the virtual
 machine. These numbers describe that setup only.
 
@@ -67,56 +86,51 @@ machine. These numbers describe that setup only.
 
 | Request | Samples | Errors | Median ms | p95 ms | p99 ms | Requests/s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Create wire | 672 | 0 | 69 | 200 | 271 | 2.2 |
-| Release wire | 669 | 0 | 69 | 232 | 303 | 2.2 |
-| Settle wire | 665 | 0 | 70 | 213 | 268 | 2.2 |
-| Return wire | 66 | 0 | 73 | 196 | 324 | 0.2 |
-| Read wire | 664 | 0 | 69 | 206 | 288 | 2.2 |
-| List wires | 452 | 0 | 67 | 201 | 287 | 1.5 |
-| List settled wires | 450 | 0 | 68 | 202 | 267 | 1.5 |
-| Read account | 449 | 0 | 66 | 203 | 273 | 1.5 |
-| Repeat key, five at once | 972 | 0 | 199 | 283 | 333 | 3.3 |
-| **All requests** | 5059 | 0 | 77 | 249 | 302 | 16.9 |
+| Create wire | 721 | 0 | 8 | 16 | 20 | 2.4 |
+| Release wire | 718 | 0 | 8 | 16 | 20 | 2.4 |
+| Settle wire | 714 | 0 | 7 | 13 | 19 | 2.4 |
+| Return wire | 71 | 0 | 8 | 14 | 18 | 0.2 |
+| Read wire | 713 | 0 | 4 | 8 | 10 | 2.4 |
+| List wires | 496 | 0 | 4 | 9 | 14 | 1.7 |
+| List settled wires | 495 | 0 | 4 | 9 | 12 | 1.7 |
+| Read account | 492 | 0 | 4 | 8 | 10 | 1.7 |
+| Repeat key, five at once | 1115 | 0 | 11 | 22 | 28 | 3.7 |
+| Get token | 61 | 0 | 85 | 95 | 230 | 0.2 |
+| **All requests** | 5596 | 0 | 6 | 17 | 64 | 18.6 |
 
-`stress`, 60 seconds for each step:
-
-| Payers | Requests/s | Errors | Median ms | p95 ms | p99 ms | App CPU, of 200% |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | 16.6 | 0 | 83 | 243 | 305 | 95% |
-| 20 | 27.0 | 0 | 203 | 468 | 533 | 156% |
-| 40 | 32.4 | 0 | 949 | 1184 | 1261 | 186% |
-| 80 | 32.3 | 0 | 2779 | 3115 | 3351 | 185% |
-
-`contention` completed 69,064 requests without an error. All profiles passed every check after the run.
+`contention` completed 153,184 requests at 2,535 requests per second without an error. All profiles passed every check.
 
 | Check after `contention` | Expected | Actual |
 | --- | ---: | ---: |
-| Wires from distinct keys | 11,625 | 11,625 |
-| Wires from repeated keys | 2,799 | 2,799 |
-| Releases | 11,619 | 11,619 |
-| Settlements | 11,614 | 11,614 |
-| Returns | 1,160 | 1,160 |
-| Available balance of the five accounts | 247,376,042.91 | 247,376,042.91 |
+| Wires from distinct keys | 22,934 | 22,934 |
+| Wires from repeated keys | 5,575 | 5,575 |
+| Releases | 22,927 | 22,927 |
+| Settlements | 22,920 | 22,920 |
+| Returns | 2,291 | 2,291 |
+| Available balance of the five accounts | 244,847,222.93 | 244,847,222.93 |
 
 These counts include the warm-up, which the response times leave out.
 
-## Finding: the password check limits throughput
+## Before and after token sign-in
 
-Throughput stops at about 32 requests per second, when the app uses both CPUs. PostgreSQL uses about 2% of one
-CPU. Every request type takes about the same time, so the cost does not come from the payment work.
+Until `v0.6.1`, every API request checked a bcrypt password hash, and throughput stopped at about 32 requests per second.
+[WC-D-004](../defect-reports/WC-D-004-password-check-limits-throughput.md) describes the cause, the experiment that
+confirmed it, and the fix.
 
-The API uses HTTP Basic, and the service checks the bcrypt password hash on every request. To confirm the cause,
-the 40-payer step was repeated with only the bcrypt cost of the demo users changed:
+| Profile | Requests/s before | Requests/s after | Median ms before | Median ms after | p95 ms before | p95 ms after | App CPU before | App CPU after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `load`, 10 payers | 16.9 | 18.6 | 77 | 6 | 249 | 17 | 101% | 11% |
+| `stress`, 10 payers | 16.6 | 18.1 | 83 | 7 | 243 | 19 | 95% | 16% |
+| `stress`, 20 payers | 27.0 | 32.2 | 203 | 5 | 468 | 13 | 156% | 14% |
+| `stress`, 40 payers | 32.4 | 59.8 | 949 | 3 | 1184 | 9 | 186% | 16% |
+| `stress`, 80 payers | 32.3 | 116.3 | 2779 | 2 | 3115 | 6 | 185% | 15% |
 
-| Bcrypt cost | Requests/s | Median ms | p95 ms | App CPU, of 200% |
-| ---: | ---: | ---: | ---: | ---: |
-| 10, as shipped | 32.4 | 949 | 1184 | 186% |
-| 4, experiment only | 60.9 | 5 | 12 | 26% |
+CPU is a share of one CPU, and the app could use two. After the fix, the pauses between requests limit the throughput.
+The `stress` steps therefore no longer show the limit of the app. With `PAYERS="160 320 640"`, it served 902 requests per
+second at 640 payers, with a median of 3 ms and no errors. The limit was not reached.
 
-At cost 4, the pauses between requests limit the throughput, not the app.
-
-This does not affect the correctness of payments, and the service has not been changed. Lowering the cost in the product
-would weaken the stored passwords. A short-lived token after sign-in would remove the repeated check.
+The `contention` profile is not in the table. Before the fix, it ran with weaker password hashes to get requests to the
+database at the same time.
 
 ## Limits
 

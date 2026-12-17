@@ -2,6 +2,8 @@
 # Runs the JMeter workload against the shipped image in its own Compose project, then reconciles the database.
 # Usage: run-performance-tests.sh [smoke|load|stress|contention]
 # Override the profile with PAYERS, READERS, or DURATION in seconds. Set JMETER to use another JMeter 5.6.3.
+# Every run fails on a request error or a reconciliation difference. MAX_P95_MS, MAX_MEDIAN_MS, and MIN_THROUGHPUT
+# add limits for this computer. The load profile has defaults. Set one to an empty value to turn it off.
 set -euo pipefail
 umask 077
 
@@ -11,7 +13,8 @@ profile=${1:-smoke}
 options=()
 case "$profile" in
     smoke) steps=${PAYERS:-3}; duration=${DURATION:-30} ;;
-    load) steps=${PAYERS:-10}; duration=${DURATION:-300} ;;
+    load) steps=${PAYERS:-10}; duration=${DURATION:-300}
+        : "${MAX_P95_MS=500}" "${MAX_MEDIAN_MS=200}" "${MIN_THROUGHPUT=15}" ;;
     stress) steps=${PAYERS:-10 20 40 80}; duration=${DURATION:-60} ;;
     # Every payment uses one account without pauses. This looks for races and is not a speed measurement.
     contention) steps=${PAYERS:-20}; duration=${DURATION:-60}; options=(-Jlast.account=900001 -Jthink.min=0 -Jthink.range=1) ;;
@@ -53,7 +56,6 @@ done
 curl -fsS "http://$address/actuator/health" >/dev/null
 sql() { stack exec -T db psql -q -v ON_ERROR_STOP=1 -U wirecheck -d wirecheck "$@"; }
 sql < performance/accounts.sql
-if [[ "$profile" == contention ]]; then sql < performance/cheap-passwords.sql; fi
 
 # Each step gets its own number, which keeps its idempotency keys and creditor accounts apart.
 load() {
@@ -86,7 +88,24 @@ done
 kill "$monitor" 2>/dev/null || true
 monitor=
 
+# A breached gate names the metric, its limit, and the measured value.
 failed=
+gate() {
+    local step=$1 name=$2 compare=$3 limit=$4 actual=$5 unit=$6 result=PASS
+    if [[ -z "$limit" ]]; then return; fi
+    if ! awk -v a="$actual" -v l="$limit" -v c="$compare" 'BEGIN { exit !(c == "<" ? a + 0 < l + 0 : a + 0 >= l + 0) }'; then result=FAIL; failed=1; fi
+    printf '%s  %s payers, %s: limit %s %s %s, actual %s %s\n' "$result" "$step" "$name" "$compare" "$limit" "$unit" "$actual" "$unit"
+}
+total() { jq -r ".Total.$2 * 10 | round / 10" "$run/$1-payers/statistics.json"; }
+if [[ -n "${MAX_P95_MS:-}${MAX_MEDIAN_MS:-}${MIN_THROUGHPUT:-}" ]]; then
+    printf '\n' | tee -a "$run/summary.md"
+    for payers in $steps; do
+        gate "$payers" 'p95 response time' '<' "${MAX_P95_MS:-}" "$(total "$payers" pct2ResTime)" ms
+        gate "$payers" 'median response time' '<' "${MAX_MEDIAN_MS:-}" "$(total "$payers" medianResTime)" ms
+        gate "$payers" 'throughput' '>=' "${MIN_THROUGHPUT:-}" "$(total "$payers" throughput)" requests/s
+    done > "$run/gates.txt"
+    tee -a "$run/summary.md" < "$run/gates.txt"
+fi
 errors=$(awk -F, 'FNR > 1 && $8 != "true" { n++ } END { print n + 0 }' "$run"/*.jtl)
 sql -At -v "created=$(responses 'Create wire' 201)" -v "repeated=$(responses 'Repeat key' 201)" -v "released=$(responses 'Release wire' 200)" \
     -v "settled=$(responses 'Settle wire' 200)" -v "returned=$(responses 'Return wire' 200)" < performance/reconcile.sql > "$run/reconciliation.txt"
@@ -94,6 +113,8 @@ sql -At -v "created=$(responses 'Create wire' 201)" -v "repeated=$(responses 'Re
     printf '\n| Check after the run | Expected | Actual | Result |\n| --- | ---: | ---: | --- |\n'
     printf 'Requests with an error|0|%s\n' "$errors" | cat - "$run/reconciliation.txt" | awk -F'|' '{ printf "| %s | %s | %s | %s |\n", $1, $2, $3, ($2 == $3 ? "Pass" : "FAIL") }'
 } | tee -a "$run/summary.md"
-if grep -q 'FAIL' "$run/summary.md"; then failed=1; fi
+while IFS='|' read -r _ check expected actual result _; do
+    if [[ "$result" == *FAIL* ]]; then printf 'FAIL %s: expected%s, actual%s\n' "${check% }" "${expected% }" "${actual% }" | tee -a "$run/gates.txt"; failed=1; fi
+done < "$run/summary.md"
 if stack logs --no-color app | grep -q ' ERROR '; then printf 'The app logged errors.\n' | tee -a "$run/summary.md"; failed=1; fi
 [[ -z "$failed" ]]
