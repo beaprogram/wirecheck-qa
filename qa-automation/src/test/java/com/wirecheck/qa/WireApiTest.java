@@ -384,6 +384,18 @@ public class WireApiTest {
                 .post(path).then().spec(problem(400, "INVALID_BODY"));
     }
 
+    @Test(groups = {"api", "regression"})
+    public void showsReferenceDataAndSettlementFilesToSignedInUsers() {
+        for (String path : List.of("/api/v1/reference-data", "/api/v1/settlement-files")) {
+            api.anonymous().get(path).then().spec(problem(401, "AUTHENTICATION_REQUIRED"));
+            api.as(MAKER).get(path).then().spec(json(200, path.substring(path.lastIndexOf('/') + 1)));
+        }
+        // Only a hosted demo has the reset user, so nobody can reset this instance.
+        for (var role : List.of(MAKER, CHECKER, COMPLIANCE)) {
+            api.as(role).post("/api/v1/demo-reset").then().spec(problem(403, "ACCESS_DENIED"));
+        }
+    }
+
     private void balances(String id, String available, String reserved) {
         fixtures.assertBalances(id, available, reserved);
     }

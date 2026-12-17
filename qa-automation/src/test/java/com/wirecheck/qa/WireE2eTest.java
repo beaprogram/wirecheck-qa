@@ -128,6 +128,14 @@ public class WireE2eTest {
         assertMoney(usd.subtract(available(USD_ACCOUNT)), new BigDecimal("25.00"));
     }
 
+    @Test(groups = "e2e")
+    public void servesTheOperatorPagesWithoutQaRoutes() {
+        Browser browser = signedIn(CHECKER);
+        assertEquals(new WireListPage(browser).openQueue("approval-queue-link").heading(), "Approval queue");
+        browser.open("/qa-fixtures/accounts");
+        assertTrue(browser.bodyText().contains("\"status\":404"), "QA fixture routes must not be deployed");
+    }
+
     /** Reads the files that the scheduled job wrote in the shipped image. The release script provides them. */
     @Test(groups = "settlement-job")
     public void scheduledJobWritesEachMovementToExactlyOneFile() throws IOException {

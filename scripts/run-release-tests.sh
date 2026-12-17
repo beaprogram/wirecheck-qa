@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks the shipped image: startup order, end-to-end journeys, post-application tests, and an upgrade.
 # Usage: run-release-tests.sh [Maven options]
+# It builds both images, unless CURRENT_IMAGE and BASELINE_IMAGE name images that were already built.
 # The upgrade starts from the latest v* tag before HEAD. Set BASELINE to a tag or commit to override it.
 set -euo pipefail
 umask 077
@@ -11,7 +12,7 @@ cd "$root"
 baseline=${BASELINE:-$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)}
 if [[ -z "$baseline" ]]; then printf 'No v* tag before HEAD. Fetch the tags or set BASELINE.\n' >&2; exit 2; fi
 baseline_commit=$(git rev-parse --short --verify "$baseline^{commit}")
-revision=$(git rev-parse --short HEAD)
+revision=$(git rev-parse HEAD)
 if [[ -n "$(git status --porcelain -- Dockerfile docker-compose.yml pom.xml wire-service)" ]]; then revision=$revision-modified; fi
 remote=
 for option in "$@"; do if [[ "$option" == -Dbrowser.mode=remote ]]; then remote=1; fi; done
@@ -37,6 +38,10 @@ export WIRECHECK_MAKER_USERNAME=maker WIRECHECK_CHECKER_USERNAME=checker WIRECHE
 export WIRECHECK_MAKER_PASSWORD='WireCheck-Demo-Only!'
 export WIRECHECK_CHECKER_PASSWORD="$WIRECHECK_MAKER_PASSWORD" WIRECHECK_COMPLIANCE_PASSWORD="$WIRECHECK_MAKER_PASSWORD"
 unset WIRECHECK_QA_KEY
+# The machine users of a hosted demo get new passwords in every run. The app receives only their hashes.
+export WIRECHECK_PAT_USERNAME=pat WIRECHECK_PAT_PASSWORD="$(openssl rand -hex 24)" WIRECHECK_RESET_PASSWORD="$(openssl rand -hex 24)"
+hash() { printf '%s' "$1" | htpasswd -niBC 10 user | sed -n 's/^user://p'; }
+export WIRECHECK_PAT_PASSWORD_HASH="$(hash "$WIRECHECK_PAT_PASSWORD")" WIRECHECK_RESET_PASSWORD_HASH="$(hash "$WIRECHECK_RESET_PASSWORD")"
 
 start() {
     WIRECHECK_IMAGE=$1 stack up -d --no-build app >> "$run/compose.log" 2>&1
@@ -48,6 +53,14 @@ start() {
     fail "The app from $1 did not become healthy"
 }
 history() { stack exec -T db psql -U wirecheck -d wirecheck -Atc "SELECT installed_rank, version, checksum, installed_on, success FROM flyway_schema_history ORDER BY installed_rank"; }
+# Lists every row of every table, apart from the migration history.
+database() {
+    local table
+    for table in accounts business_holidays demo_users sanctions_watchlist wire_events wires; do
+        printf '== %s\n' "$table"
+        stack exec -T db psql -U wirecheck -d wirecheck -Atc "SELECT t::text FROM $table t ORDER BY 1"
+    done
+}
 get() { curl -fsS -u "checker:$WIRECHECK_CHECKER_PASSWORD" "$BASE_URL/api/v1/$1"; }
 post() { curl -fsS -u "$1:$WIRECHECK_MAKER_PASSWORD" -X POST "$BASE_URL/api/v1/$2" "${@:3}"; }
 suite() {
@@ -58,7 +71,7 @@ suite() {
         set -- "$@" "-Dbrowser.remote.url=http://$(stack port chrome 4444)" "-Dbrowser.base.url=http://$project-app-1:8080"
     fi
     if ./mvnw -B -pl qa-automation -Papi-tests "-Dgroups=$group" "-Dwirecheck.api.reports=$run/$name" \
-        "-Dpat.revision=$revision" -Dpat.write=true "$@" clean test > "$run/$name.log" 2>&1; then
+        "-Dpat.revision=$revision" "-Dpat.schema=$latest" "$@" clean test > "$run/$name.log" 2>&1; then
         pass "$name: $(grep -E 'Tests run:.*Skipped: [0-9]+$' "$run/$name.log" | sed 's/^\[INFO\] //')"
     else
         grep -E '^\[ERROR\]   |Tests run:' "$run/$name.log" || tail -20 "$run/$name.log"
@@ -67,14 +80,16 @@ suite() {
 }
 
 printf 'Release %s, upgrade baseline %s (%s)\n' "$revision" "$baseline" "$baseline_commit" | tee "$run/summary.txt"
-current=wirecheck-release:$revision
-previous=wirecheck-release:$baseline_commit
-docker build -q --build-arg "REVISION=$revision" -t "$current" . > "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; fail "Build $current"; }
-mkdir "$run/baseline"
-git archive "$baseline_commit" | tar -x -C "$run/baseline"
-docker build -q -t "$previous" "$run/baseline" >> "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; fail "Build $previous"; }
-rm -rf "$run/baseline"
-pass "Built both images"
+current=${CURRENT_IMAGE:-wirecheck-release:$revision}
+previous=${BASELINE_IMAGE:-wirecheck-release:$baseline_commit}
+if [[ -z "${CURRENT_IMAGE:-}" ]]; then
+    docker build -q --build-arg "REVISION=$revision" -t "$current" . > "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; fail "Build $current"; }
+    mkdir "$run/baseline"
+    git archive "$baseline_commit" | tar -x -C "$run/baseline"
+    docker build -q -t "$previous" "$run/baseline" >> "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; fail "Build $previous"; }
+    rm -rf "$run/baseline"
+fi
+pass "Both images are ready"
 
 # The database comes first. Without it the app must stop instead of reporting healthy.
 if WIRECHECK_IMAGE=$current stack run --rm --no-deps -T app > "$run/app-without-database.log" 2>&1; then
@@ -89,8 +104,14 @@ expected=$(for file in wire-service/src/main/resources/db/migration/V*__*.sql; d
 [[ "$(cut -d'|' -f2,5 "$run/migrations-first-start.txt")" == "$expected" ]] || fail "Migration order on an empty database"
 pass "An empty database receives the migrations in order: $(cut -d'|' -f2 "$run/migrations-first-start.txt" | xargs)"
 
+latest=$(cut -d'|' -f2 "$run/migrations-first-start.txt" | tail -1)
+database > "$run/database-seed.txt"
+
 suite e2e e2e "$@"
+database > "$run/database-before-pat.txt"
 suite pat pat "$@"
+database | cmp -s - "$run/database-before-pat.txt" || fail "PAT changed the database"
+pass "PAT leaves every table unchanged"
 
 stack restart app >> "$run/compose.log" 2>&1
 start "$current"
@@ -158,3 +179,10 @@ files settlement-files-later
 diff -r "$run/settlement-files" "$run/settlement-files-later" > "$run/settlement.diff" || fail "A later run changed a settlement file"
 pass "The scheduled job writes $(ls "$run/settlement-files" | wc -l | xargs) settlement files and never rewrites them"
 suite settlement-job settlement-job "-Dsettlement.files=$run/settlement-files" "-Dsettlement.wire=$settled" "-Dsettlement.returned=$returned" "$@"
+
+# The nightly reset must give visitors the same data as a new installation.
+./scripts/run-demo-reset.sh > "$run/reset.log" 2>&1 || { cat "$run/reset.log"; fail "Reset the demo data"; }
+database | cmp -s - "$run/database-seed.txt" || fail "The reset data differs from the seed"
+# The job still runs every five seconds, so the latest business date can be there again as an empty file.
+(($(stack exec -T app ls /data/settlement | wc -l) <= 1)) || fail "The reset left settlement files behind"
+pass "The demo reset restores the exact seed and removes the wires"

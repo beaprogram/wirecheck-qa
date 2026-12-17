@@ -27,6 +27,6 @@ record ApiEnvironment(String origin, String fixtureKey) {
         return value;
     }
 
-    enum Role { MAKER, CHECKER, COMPLIANCE, DUAL }
+    enum Role { MAKER, CHECKER, COMPLIANCE, DUAL, PAT }
     record Credentials(String username, String password) {}
 }

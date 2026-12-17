@@ -3,6 +3,7 @@ package com.wirecheck.qa;
 import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.builder.ResponseSpecBuilder;
 import io.restassured.config.RestAssuredConfig;
+import io.restassured.filter.Filter;
 import io.restassured.filter.log.LogDetail;
 import io.restassured.http.ContentType;
 import io.restassured.mapper.ObjectMapperType;
@@ -11,6 +12,7 @@ import io.restassured.specification.RequestSpecification;
 import io.restassured.specification.ResponseSpecification;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -28,7 +30,7 @@ final class ApiClient {
     private final RequestSpecification common;
     private final Map<ApiEnvironment.Role, Token> tokens = new ConcurrentHashMap<>();
 
-    ApiClient(ApiEnvironment environment) {
+    ApiClient(ApiEnvironment environment, Filter... filters) {
         this.environment = environment;
         var config = RestAssuredConfig.config()
                 .jsonConfig(jsonConfig().numberReturnType(BIG_DECIMAL))
@@ -36,7 +38,7 @@ final class ApiClient {
                 .logConfig(logConfig().blacklistHeader("Authorization", "X-WireCheck-QA-Key",
                         "Cookie", "Set-Cookie", "Idempotency-Key")
                         .enableLoggingOfRequestAndResponseIfValidationFails(LogDetail.HEADERS));
-        common = new RequestSpecBuilder().setBaseUri(environment.origin()).setConfig(config).build();
+        common = new RequestSpecBuilder().setBaseUri(environment.origin()).setConfig(config).addFilters(List.of(filters)).build();
     }
 
     RequestSpecification anonymous() {

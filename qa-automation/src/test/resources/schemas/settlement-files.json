@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["name", "businessDate", "bytes"],
+    "properties": {
+      "name": { "type": "string", "pattern": "^WIRESETL\\.D[0-9]{8}\\.dat$" },
+      "businessDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+      "bytes": { "type": "integer", "minimum": 1 }
+    },
+    "additionalProperties": false
+  }
+}
