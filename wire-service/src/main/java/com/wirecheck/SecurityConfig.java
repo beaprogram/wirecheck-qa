@@ -64,7 +64,7 @@ class SecurityConfig {
     @Order(2)
     SecurityFilterChain browser(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/login", "/wirecheck.css", "/error", "/actuator/health",
+                        .requestMatchers("/login", "/wirecheck.css", "/error", "/actuator/health", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/wires/new").hasRole("MAKER")
                         .requestMatchers("/wires/approval-queue").hasRole("CHECKER")

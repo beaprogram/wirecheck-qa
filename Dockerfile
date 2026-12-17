@@ -10,6 +10,9 @@ RUN mvn -B -pl wire-service -am -DskipTests package
 FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b
 WORKDIR /app
 COPY --from=build /src/wire-service/target/wire-service.jar app.jar
+ARG REVISION=unknown
+ENV WIRECHECK_REVISION=$REVISION
+LABEL org.opencontainers.image.revision=$REVISION
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

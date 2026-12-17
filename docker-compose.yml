@@ -18,7 +18,11 @@ services:
     volumes:
       - data:/var/lib/postgresql/data
   app:
-    build: .
+    image: ${WIRECHECK_IMAGE:-wirecheck-app}
+    build:
+      context: .
+      args:
+        REVISION: ${WIRECHECK_REVISION:-unknown}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-wirecheck}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-wirecheck}

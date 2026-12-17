@@ -9,11 +9,17 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true
+info:
+  app:
+    revision: ${WIRECHECK_REVISION:unknown}
 management:
+  info:
+    env:
+      enabled: true
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,info
   endpoint:
     health:
       show-details: never

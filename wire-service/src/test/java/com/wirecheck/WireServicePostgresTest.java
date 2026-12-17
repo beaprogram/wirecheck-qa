@@ -29,6 +29,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -93,6 +94,7 @@ class WireServicePostgresTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM demo_users WHERE password_hash LIKE '$2%'", Integer.class)).isEqualTo(3);
         assertThat(store.isHoliday(java.time.LocalDate.parse("2027-12-28"))).isTrue();
         http.perform(get("/actuator/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
+        http.perform(get("/actuator/info")).andExpect(status().isOk()).andExpect(content().json("{\"app\":{\"revision\":\"unknown\"}}", JsonCompareMode.STRICT));
         http.perform(formLogin("/login").user("maker").password(PASSWORD)).andExpect(redirectedUrl("/wires"));
         WireView wire = created(payment(account("100.00"), "1.00", "Fixture recipient", "0002"));
         assertThatThrownBy(() -> jdbc.update("DELETE FROM wire_events WHERE wire_id = ?", wire.id()))
