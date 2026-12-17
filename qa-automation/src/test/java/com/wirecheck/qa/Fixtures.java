@@ -69,6 +69,10 @@ final class Fixtures {
         return UUID.randomUUID().toString();
     }
 
+    static String creditorAccount() {
+        return new BigInteger(key().replace("-", ""), 16).toString().substring(0, 16);
+    }
+
     static Map<String, Object> domestic(String debtor, String amount) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("debtorAccountId", debtor);
@@ -77,8 +81,7 @@ final class Fixtures {
         body.put("creditorName", "Fixture HTTP Creditor");
         body.put("creditorInstitution", "000");
         body.put("creditorTransit", "00002");
-        String digits = new BigInteger(key().replace("-", ""), 16).toString();
-        body.put("creditorAccount", digits.substring(0, 16));
+        body.put("creditorAccount", creditorAccount());
         body.put("purpose", "Synthetic API transfer");
         return body;
     }
