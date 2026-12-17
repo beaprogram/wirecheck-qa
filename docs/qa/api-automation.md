@@ -17,7 +17,8 @@ setup](environments.md#configuration-and-execution) first.
 ```
 
 Use `smoke` for health, creation through release, and idempotency. The
-`api` and `regression` groups both select all current HTTP cases. The
+`api` and `regression` groups both select all current HTTP cases. Use
+`full` to run them together with the [business scenarios](bdd-scenarios.md). The
 runner starts PostgreSQL on a random loopback port, starts the QA app
 on another random loopback port, and tears both down after saving
 TestNG reports, Maven output, and app logs under `.local/api-*`.
@@ -61,7 +62,7 @@ PAT will select its own checks.
 
 The [QA bootstrap](../../wire-service/src/test/java/com/wirecheck/QaApplication.java)
 exists under `src/test`. It needs the `qa` profile and a per-run key. It
-provides synthetic account setup, a mutable clock, and a dual-role test
+provides synthetic account setup, watchlist entries, a mutable clock, and a dual-role test
 identity for the HTTP self-approval assertion. Keep those capabilities out
 of deployable artifacts. A controllable clock could alter value dates or
 duplicate windows, and synthetic fixture creation could modify real balances.

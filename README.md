@@ -58,6 +58,7 @@ Use Java 21 and a running Docker engine. The wrapper pins Maven and verifies its
 The Spring Boot parent pins the managed Spring, JDBC, Flyway, JUnit, AssertJ, and Mockito dependencies. The POM also pins Springdoc OpenAPI and Testcontainers. Docker build and runtime images are pinned by digest.
 
 To run the separate HTTP tests, use the [API automation instructions](docs/qa/api-automation.md).
+The [business scenarios](docs/qa/bdd-scenarios.md) describe the payment rules in Gherkin and run the same way.
 The runner provisions its own disposable app and PostgreSQL database.
 
 ## Processing and scope

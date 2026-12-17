@@ -16,7 +16,7 @@ existing and planned checks, the table identifies the coverage already present.
 | BR-05 Independent maker-checker approval and amount threshold | WC-15, WC-16, WC-23 | [Postgres][postgres] threshold, role denial, direct self-approval check, and compliance flow | Headless role separation |
 | BR-06 Idempotency, conflict, and concurrent replay | WC-17, WC-18, WC-19, WC-44 | [Postgres][postgres] equivalent normalized requests, changed payload, and same-key concurrency | Load replay group |
 | BR-07 Duplicate confirmation and search window | WC-20, WC-21 | [Domain][domain] window lookup and [Postgres][postgres] confirmation and expiry | Browser confirmation scenario |
-| BR-08 Screening holds and compliance decisions | WC-22, WC-23, WC-24, WC-25 | [Domain][domain] case-insensitive matching and [Postgres][postgres] hold, clearance, late rescreen, and rejection | Cucumber and headless compliance queue checks |
+| BR-08 Screening holds and compliance decisions | WC-22, WC-23, WC-24, WC-25 | [Domain][domain] case-insensitive matching and [Postgres][postgres] hold, clearance, late rescreen, and rejection. [Cucumber][bdd] covers all four cases, including WC-25 rescreening at approval and release. | Headless compliance queue checks |
 | BR-09 Teaching XML, settlement, rejection, and return | WC-26, WC-27, WC-28, WC-29, WC-30, WC-31 | [XML][xml] schema/parser checks and [Postgres][postgres] release, statuses, references, and returns | Browser XML visibility |
 | BR-10 Optimistic approval and one reservation | WC-32 | [Postgres][postgres] stale version and racing approvals | HTTP concurrency verified |
 
@@ -40,6 +40,12 @@ for group selection, response schemas, and fixture isolation. Headless browser
 automation, deployment-order testing, the load baseline, and PAT are separate
 release checkpoints.
 
+## Business scenarios
+
+The [Cucumber scenarios](bdd-scenarios.md) cover BR-02 through BR-09 over HTTP, and
+each one carries its case and rule IDs as tags. That page maps every feature to its cases.
+The [planted-bug check](../evidence/phase4-mutation-check.md) shows which scenarios fail when a rule breaks.
+
 ## Automation locations
 
 | Short name | Repository location |
@@ -48,9 +54,11 @@ release checkpoints.
 | Postgres | [WireServicePostgresTest.java][postgres] |
 | XML | [WireXmlTest.java][xml] |
 | HTTP API | [WireApiTest.java][api] |
+| BDD | [Feature files][bdd] |
 
 [domain]: ../../wire-service/src/test/java/com/wirecheck/DomainRulesTest.java
 [postgres]: ../../wire-service/src/test/java/com/wirecheck/WireServicePostgresTest.java
 [xml]: ../../wire-service/src/test/java/com/wirecheck/WireXmlTest.java
 
+[bdd]: ../../qa-automation/src/test/resources/features/
 [api]: ../../qa-automation/src/test/java/com/wirecheck/qa/WireApiTest.java

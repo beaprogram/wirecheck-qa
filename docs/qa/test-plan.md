@@ -18,7 +18,7 @@ is deployed. The service uses synthetic Maritime Harbour Bank data.
 | 1 | Build the service. Run Maven and verify a local Compose wire through return and balance reconciliation. | Baseline verified. Maven reports contain unit and PostgreSQL integration results. |
 | 2 | Review the strategy, cases, traceability, data, environments, and recorded defects. | Approve the release plan and confirm which scenarios remain manual or planned. |
 | 3 | Run [HTTP automation](api-automation.md) with schemas, isolated fixtures, and smoke/regression/API groups. | Verify every API route, its negative cases, and the concurrency outcome. |
-| 4 | Add Cucumber business scenarios with shared HTTP steps. | Review Gherkin and save actual scenario and report results. |
+| 4 | Run the [Cucumber business scenarios](bdd-scenarios.md) with shared HTTP steps. | Review Gherkin and save actual scenario and report results. See the [planted-bug evidence](../evidence/phase4-mutation-check.md). |
 | 5 | Add Selenium page objects and headless browser checks. | Verify role flows, forms, queues, XML, and pagination in a real browser. |
 | 6 | Run the JMeter workload against a dedicated Compose instance. | Save measured output and pass post-load wire and balance reconciliation. |
 | 7 | Add push/PR and scheduled pipelines, migration checkpoints, upgrade verification, and PAT workflow. | Retain actual CI evidence and identify any missing prior-release upgrade baseline. |
