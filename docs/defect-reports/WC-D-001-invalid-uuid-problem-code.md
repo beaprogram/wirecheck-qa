@@ -6,7 +6,7 @@
 | Severity | Major |
 | Affected revision | Phase 1 pre-commit service working copy |
 | Environment | Java 21, Spring Boot MockMvc, PostgreSQL 16 Testcontainers |
-| Requirement and case | SYS-02, [WC-36](../test-cases.md#screening-xml-concurrency-and-interfaces) |
+| Requirement and case | SYS-02, [WC-36](../qa/test-cases.md#screening-xml-concurrency-and-interfaces) |
 | Fix commit | `b955e96` `feat: implement the synthetic wire lifecycle and operator UI` |
 | Retest revision | `110d46e` `feat: recheck screening before approval and release` |
 
@@ -40,12 +40,12 @@ java.lang.AssertionError: No value at JSON path "$.code"
 ## Root cause and fix
 
 Spring Boot's built-in problem handler ran before WireCheck's API advice for
-argument conversion errors. The fix gives [ApiProblems](../../../wire-service/src/main/java/com/wirecheck/ApiProblems.java)
+argument conversion errors. The fix gives [ApiProblems](../../wire-service/src/main/java/com/wirecheck/ApiProblems.java)
 higher precedence so it can add the stable code and field.
 
 ## Retest and adjacent checks
 
-The [PostgreSQL test](../../../wire-service/src/test/java/com/wirecheck/WireServicePostgresTest.java)
+The [PostgreSQL test](../../wire-service/src/test/java/com/wirecheck/WireServicePostgresTest.java)
 passed with `./mvnw -B clean verify`. The running Compose service also returned
 HTTP 400 with `INVALID_PARAMETER` during the Phase 1 HTTP smoke and the Phase 2 read-only retest.
 The same test covers a negative page, missing idempotency key, and unauthenticated access.

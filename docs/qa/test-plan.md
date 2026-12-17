@@ -67,8 +67,7 @@ matches the expected result. Reopen a defect if the retest fails.
 | Major | A required functional path or published contract fails, with limited scope or a viable workaround. |
 | Minor | A presentational, documentation, or low-impact experience defect leaves transaction behaviour and access controls intact. |
 
-See the [defect template](defect-template.md), the [Phase 1 defects](defects/),
-and the [defect reports](../defect-reports/) from Phase 4 onward.
+See the [defect template](defect-template.md) and the [defect reports](../defect-reports/).
 
 ## Verified service baseline
 

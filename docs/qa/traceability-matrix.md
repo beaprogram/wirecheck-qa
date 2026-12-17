@@ -46,6 +46,14 @@ The [Cucumber scenarios](bdd-scenarios.md) cover BR-02 through BR-09 over HTTP, 
 each one carries its case and rule IDs as tags. That page maps every feature to its cases.
 The [planted-bug check](../evidence/phase4-mutation-check.md) shows which scenarios fail when a rule breaks.
 
+## Defects
+
+| Defect | Requirement | Case | Status |
+| --- | --- | --- | --- |
+| [WC-D-001](../defect-reports/WC-D-001-invalid-uuid-problem-code.md) | SYS-02 | WC-36 | Verified |
+| [WC-D-002](../defect-reports/WC-D-002-docker-maven-checksum.md) | SYS-05 | WC-40 | Verified |
+| [WC-D-003](../defect-reports/WC-D-003-constraint-violation-http-500.md) | SYS-02, BR-05 | WC-16, WC-36 | Verified |
+
 ## Automation locations
 
 | Short name | Repository location |

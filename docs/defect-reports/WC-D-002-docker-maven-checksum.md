@@ -6,7 +6,7 @@
 | Severity | Blocker for Docker build verification |
 | Affected revision | Phase 1 pre-commit Dockerfile working copy |
 | Environment | Local Colima, Java 21 Temurin builder, Maven wrapper 3.3.4 and Maven 3.9.16 |
-| Requirement and case | SYS-05, [WC-40](../test-cases.md#screening-xml-concurrency-and-interfaces) |
+| Requirement and case | SYS-05, [WC-40](../qa/test-cases.md#screening-xml-concurrency-and-interfaces) |
 | Fix commit | `a17e241` `build: pin Java, Maven, and the local Docker stack` |
 | Retest revision | `110d46e` `feat: recheck screening before approval and release` |
 
@@ -33,7 +33,7 @@ Error: Failed to validate Maven distribution SHA-256, your Maven distribution mi
 
 The wrapper selected the Maven tarball when `unzip` was unavailable in the
 JDK image. The configured checksum belonged to the ZIP distribution. The
-[Dockerfile](../../../Dockerfile) now uses the official digest-pinned Maven
+[Dockerfile](../../Dockerfile) now uses the official digest-pinned Maven
 and Java 21 builder. The host wrapper retains its ZIP checksum and Maven
 version lock.
 

@@ -71,4 +71,4 @@ The runner provisions its own disposable app and PostgreSQL database.
 - WireCheck supports CAD and USD accounts with same-currency wires. The simulated operating calendar uses federal holidays and MHB's observed dates for 2026 and 2027. The clock applies the 16:00 Halifax cutoff using local time.
 - The XML is modelled on ISO 20022 for teaching. The service uses its own message namespaces and schemas. It simulates a bank and operates without a real payment network.
 
-[Wire transfer domain brief](docs/domain/wire-transfers.md) · [Teaching message examples](docs/domain/messages.md) · [MIT license](LICENSE)
+[Test plan](docs/qa/test-plan.md) · [Defect reports](docs/defect-reports/) · [Wire transfer domain brief](docs/domain/wire-transfers.md) · [Teaching message examples](docs/domain/messages.md) · [MIT license](LICENSE)
