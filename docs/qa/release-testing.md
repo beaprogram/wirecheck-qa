@@ -140,12 +140,12 @@ WIRECHECK_REVISION=$(git rev-parse HEAD) docker compose up -d --build
 
 ## Verified baseline
 
-Both runs used the image built from `6c6a13c` and upgraded from `v0.6.1`.
+The runs used the image built from `5b16ee6` and upgraded from `v0.7.0`.
 
 | Run | End to end | PAT | PAT after the upgrade | Settlement job | Deployment steps |
 | --- | --- | --- | --- | --- | --- |
-| Local Chrome 159 | 2 of 2 passed | 7 of 7 passed | 7 of 7 passed | 1 of 1 passed | All passed |
-| Selenium container with Chrome 159 | 2 of 2 passed | 7 of 7 passed | 7 of 7 passed | 1 of 1 passed | All passed |
+| GitHub Actions, Chrome on Ubuntu | 3 of 3 passed | 8 of 8 passed | 8 of 8 passed | 1 of 1 passed | All passed |
+| Jenkins, Chrome on macOS | 3 of 3 passed | 8 of 8 passed | 8 of 8 passed | 1 of 1 passed | All passed |
 
-The PAT count includes one row for each role. The [planted-change check](../evidence/phase6-release-mutation-check.md)
+The [planted-change check](../evidence/phase6-release-mutation-check.md)
 shows which step fails when the image, a migration, or a message file is wrong.

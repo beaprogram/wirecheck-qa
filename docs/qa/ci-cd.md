@@ -210,9 +210,8 @@ The pipeline stops at the first stage that fails. It always saves the JUnit resu
 
 ## Limits
 
-- The jobs that run only on `main` have not run yet. Neither the report page, the image, nor the hosted demo exists until
-  this phase is merged and Render is set up. The hosted check was run against a local container with the free tier's
-  CPU and memory limits.
+- The hosted demo does not exist until Render is set up, so the deployment, the rollback, and the nightly reset have run only
+  [against a local stand-in](../evidence/phase8-ci-check.md#rollback-rehearsal).
 - Jenkins has run on one computer, with the controller and the agent together. No permanent controller exists, so the
   nightly schedule is configured but has not started a build by itself.
 

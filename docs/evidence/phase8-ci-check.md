@@ -1,38 +1,39 @@
 # Phase 8 pipeline check
 
-This check records what the [two pipelines](../qa/ci-cd.md) ran and what they caught. Both ran commit `5fc89fd` on
+This check records what the [two pipelines](../qa/ci-cd.md) ran and what they caught. Both ran commit `5b16ee6` from `main` on
 2026-12-17.
 
 ## Results
 
 | Check | GitHub Actions | Jenkins |
 | --- | --- | --- |
-| Secret scan | 43 commits, none found | 43 commits, none found |
-| Service tests | 79 of 79 passed | 79 of 79 passed |
+| Secret scan | 54 commits, none found | 54 commits, none found |
+| Service tests | 84 of 84 passed | 84 of 84 passed |
 | Smoke | 3 of 3 passed | 3 of 3 passed |
-| API | 40 of 40 passed | 40 of 40 passed |
+| API | 41 of 41 passed | 41 of 41 passed |
 | Cucumber scenarios | 31 of 31 passed | 31 of 31 passed |
 | Browser, local Chrome | 13 of 13 passed | 13 of 13 passed |
-| Browser, Selenium container | 13 of 13 passed | Not part of the nightly run |
-| Release: end to end | 2 of 2 passed | 2 of 2 passed |
-| Release: PAT, before and after the upgrade | 7 of 7 passed, twice | 7 of 7 passed, twice |
+| Browser, Selenium container | 13 of 13 passed | 13 of 13 passed |
+| Release: end to end | 3 of 3 passed | 3 of 3 passed |
+| Release: PAT, before and after the upgrade | 8 of 8 passed, twice. No table changed. | 8 of 8 passed, twice. No table changed. |
 | Release: settlement job | 1 of 1 passed | 1 of 1 passed |
+| Release: demo reset | Equals the seed | Equals the seed |
 | Postman collection | 24 requests, 48 of 48 assertions passed | 24 requests, 48 of 48 assertions passed |
-| Performance | `smoke`: 256 requests, no errors, balances match | `load`: 5,593 requests, no errors, balances match |
+| Performance | `smoke`: 252 requests, no errors, balances match | `load`: 5,562 requests, no errors, balances match |
 
-The [GitHub run](https://github.com/beaprogram/wirecheck-qa/actions/runs/50141012221) has the logs and artifacts.
-Its Allure report has 94 tests, all passed, and 23 repeat runs. The jobs that need `main` were skipped.
+The [GitHub run](https://github.com/beaprogram/wirecheck-qa/actions/runs/50154029271) also published the
+[Allure report](https://beaprogram.github.io/wirecheck-qa/) with 97 tests and the image
+`ghcr.io/beaprogram/wirecheck-qa:5b16ee6d69dee65fd169cf88aebc8d806317c08d`. The deployment was skipped, because Render was not set up.
 
-The Jenkins build was the first build of a new job. It took 8 minutes 24 seconds, and 5 minutes of that were the load:
+The Jenkins build was the first build of a new job. It took 9 minutes 19 seconds, and 5 minutes of that were the load:
 
 | Speed limit | Actual |
 | --- | --- |
 | p95 under 500 ms | 15 ms |
 | Median under 200 ms | 6 ms |
-| At least 15 requests per second | 18.6 requests per second |
+| At least 15 requests per second | 18.5 requests per second |
 
-It used Jenkins 2.580.3 with Pipeline 608.v67378e9d3db_1, Git 5.11.1, and JUnit 1458.1460.vd53b_087eeb_2c. The
-controller was also the agent, on macOS.
+It used Jenkins 2.580.3 with the Pipeline, Git, and JUnit plugins. The controller was also the agent, on macOS.
 
 ## Problems found in the pipelines
 
