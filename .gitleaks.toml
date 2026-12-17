@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+# Flyway seeds these local users, and the README publishes their password. Only the exact value is allowed.
+[[allowlists]]
+description = "Published synthetic demo sign-in"
+regexes = ['''^'?(maker|checker|compliance):WireCheck-Demo-Only!'?$''']
