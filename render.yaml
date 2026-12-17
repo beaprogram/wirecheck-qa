@@ -1,0 +1,43 @@
+# Render Blueprint for the hosted demo on the free tier. All data is synthetic.
+# GitHub Actions deploys each tested commit through the deploy hook of the web service.
+databases:
+  - name: wirecheck-db
+    plan: free
+    databaseName: wirecheck
+    user: wirecheck
+    postgresMajorVersion: "16"
+    ipAllowList: []
+services:
+  - type: web
+    name: wirecheck
+    runtime: image
+    image:
+      url: ghcr.io/beaprogram/wirecheck-qa:main
+    plan: free
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: DB_HOST
+        fromDatabase: { name: wirecheck-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: wirecheck-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: wirecheck-db, property: database }
+      # Spring fills in the placeholders when the app starts.
+      - key: SPRING_DATASOURCE_URL
+        value: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+      - key: SPRING_DATASOURCE_USERNAME
+        fromDatabase: { name: wirecheck-db, property: user }
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromDatabase: { name: wirecheck-db, property: password }
+      - key: WIRECHECK_TOKEN_KEY
+        generateValue: true
+      # Render ends TLS before the app, so redirects and secure cookies depend on the forwarded headers.
+      - key: SERVER_FORWARD_HEADERS_STRATEGY
+        value: framework
+      - key: SERVER_SERVLET_SESSION_COOKIE_SECURE
+        value: "true"
+      # These options halve the startup time on a small share of a CPU.
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:TieredStopAtLevel=1 -XX:+UseSerialGC
