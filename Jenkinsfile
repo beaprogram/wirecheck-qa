@@ -28,7 +28,8 @@ pipeline {
         stage('Browser') { steps { sh './scripts/run-api-tests.sh ui' } }
         stage('Release checks') { steps { sh './scripts/run-release-tests.sh' } }
         stage('Postman') { steps { sh './scripts/run-postman-tests.sh' } }
-        stage('Performance') { steps { sh './scripts/run-performance-tests.sh "$PERFORMANCE_PROFILE"' } }
+        // The shell does not have the parameter on the first build of a new job, but params has its default.
+        stage('Performance') { steps { sh "./scripts/run-performance-tests.sh ${params.PERFORMANCE_PROFILE}" } }
     }
     post {
         always {
