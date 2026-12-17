@@ -7,12 +7,18 @@ Feature: Screening holds
     Given a CAD account with 30000.00 available
 
   @WC-22
-  Scenario: A watchlist match is held whatever its letter case
-    When the maker submits a wire for 50.00 CAD to "fIXTURE SCREENING match"
+  Scenario Outline: A watchlist match is held whatever its case, spacing, accents, or character forms
+    When the maker submits a wire for 50.00 CAD to "<name>"
     Then the wire is on hold
     And the account has 30000.00 available and 0.00 reserved
     When the checker tries to release the wire
     Then the attempt is refused with INVALID_TRANSITION
+
+    Examples:
+      | name                       |
+      | fIXTURE SCREENING match    |
+      | Fixture  Scréening‐Match.  |
+      | Ｆixture Screening Match    |
 
   @WC-23 @BR-05
   Scenario: A cleared large wire still needs a checker

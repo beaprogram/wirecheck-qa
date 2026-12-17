@@ -10,7 +10,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -157,7 +156,7 @@ public class QaApplication {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A synthetic name is required.");
             }
             jdbc.update("INSERT INTO sanctions_watchlist (normalized_name) VALUES (?) ON CONFLICT DO NOTHING",
-                    setup.name().strip().toLowerCase(Locale.ROOT));
+                    Screening.normalize(setup.name()));
         }
 
         @PostMapping(value = "/qa-fixtures/settlement-files/{date}", produces = MediaType.TEXT_PLAIN_VALUE)

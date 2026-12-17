@@ -98,6 +98,23 @@ class DomainRulesTest {
         verify(store).hasDuplicate(payment, now.minus(Duration.ofHours(24)), now);
     }
 
+    /** ET-01 found that these spellings of a watchlist name were released without a hold (WC-D-006). */
+    @ParameterizedTest
+    @ValueSource(strings = {"Fixture  Screening Match", "Fixture Screening Match.", "Fixture Scr\u00e9ening Match",
+            "Fixture Screening\u2010Match", "\uff26ixture Screening Match", "Fixture Screen\u200bing Match",
+            "Fixture \u202eScreening\u202c Match", "FIXTURE-SCREENING-MATCH"})
+    void matchesWatchlistNamesWhateverTheirSpacingAccentsOrCharacterForms(String name) {
+        WireStore store = mock(WireStore.class);
+        when(store.isWatchlisted("fixture screening match")).thenReturn(true);
+        assertThat(new Screening(store).watchlistHit(name)).isTrue();
+    }
+
+    @Test
+    void keepsTheLettersAndDigitsOfANameWhenNormalizing() {
+        assertThat(Screening.normalize(" O'Brien \u00c5ngstr\u00f6m Ltd. 42 ")).isEqualTo("o brien angstrom ltd 42");
+        assertThat(Screening.normalize("Fixture Screening Match Ltd")).isEqualTo("fixture screening match ltd");
+    }
+
     @Test
     void checksFrozenStatusCurrencyAndAvailableFunds() {
         Account active = new Account(CAD_ACCOUNT, "000", "00001", "00000001", "MHB Fixture", "CAD",
