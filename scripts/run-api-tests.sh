@@ -41,8 +41,9 @@ container_id=$(docker run -d --name "$container" -e POSTGRES_PASSWORD -e POSTGRE
 printf '%s\n' "$container_id" > "$run/container-id"
 db_port=$(docker inspect -f '{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostPort}}' "$container")
 
+# The full plugin name saves Maven from searching ten plugin groups on Maven Central.
 # Start clean. An open IDE also writes to target and can hide compilation errors from Maven.
-./mvnw -B -pl wire-service clean test-compile dependency:build-classpath     -DincludeScope=test -Dmdep.outputFile="$run/classpath" > "$run/compile.log" 2>&1 || { tail -35 "$run/compile.log"; exit 1; }
+./mvnw -B -pl wire-service clean test-compile org.apache.maven.plugins:maven-dependency-plugin:build-classpath     -DincludeScope=test -Dmdep.outputFile="$run/classpath" > "$run/compile.log" 2>&1 || { tail -35 "$run/compile.log"; exit 1; }
 export SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:$db_port/wirecheck_qa"
 export SPRING_DATASOURCE_USERNAME=postgres SPRING_DATASOURCE_PASSWORD="$POSTGRES_PASSWORD"
 for ((i=0; i<30; i++)); do

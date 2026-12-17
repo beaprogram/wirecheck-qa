@@ -29,6 +29,8 @@ jobs:
         with: { fetch-depth: 0, persist-credentials: false }
       - run: ./scripts/run-secret-scan.sh
 
+  # This job also fills the Maven cache for the other jobs. A cache never changes after it is saved, so its key
+  # includes this file. Without a full cache, Maven Central can refuse the extra downloads.
   service:
     name: Build, service tests, and smoke
     runs-on: ubuntu-24.04
@@ -37,7 +39,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: 21, cache: maven }
+        with: { distribution: temurin, java-version: 21, cache: maven, cache-dependency-path: "**/pom.xml\n.github/workflows/ci.yml" }
       - run: ./mvnw -B clean verify
       # Every other suite needs this job, so a failed smoke check stops them.
       - run: ./scripts/run-api-tests.sh smoke
@@ -66,7 +68,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: 21, cache: maven }
+        with: { distribution: temurin, java-version: 21, cache: maven, cache-dependency-path: "**/pom.xml\n.github/workflows/ci.yml" }
       - run: ./scripts/run-api-tests.sh ${{ matrix.arguments }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -84,7 +86,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: 21, cache: maven }
+        with: { distribution: temurin, java-version: 21, cache: maven, cache-dependency-path: "**/pom.xml\n.github/workflows/ci.yml" }
       - run: ./scripts/run-release-tests.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -150,7 +152,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: 21, cache: maven }
+        with: { distribution: temurin, java-version: 21, cache: maven, cache-dependency-path: "**/pom.xml\n.github/workflows/ci.yml" }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { pattern: evidence-*, path: evidence }
       - name: Build one report from every suite
@@ -211,7 +213,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with: { distribution: temurin, java-version: 21, cache: maven }
+        with: { distribution: temurin, java-version: 21, cache: maven, cache-dependency-path: "**/pom.xml\n.github/workflows/ci.yml" }
       - name: Deploy the tested commit
         env:
           DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
