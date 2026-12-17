@@ -7,6 +7,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
@@ -116,11 +117,25 @@ public class WireService {
         if (wire.status() == WireStatus.ON_HOLD) {
             return wire;
         }
+        wire = rollValueDate(wire, actor, now);
         String xml = messages.creditTransfer(wire, account(wire.payment().debtorAccountId()), now);
         Wire released = change(wire, WireStatus.RELEASED, null, wire.approvedBy(), wire.duplicateConfirmed(),
                 xml, actor, "WIRE_RELEASED", now);
         store.debitReservation(released);
         return released;
+    }
+
+    /** A wire that waited past its value date settles on the current one, so its message and file never carry a past date. */
+    private Wire rollValueDate(Wire wire, String actor, Instant now) {
+        LocalDate current = calendar.valueDate(now);
+        if (!wire.valueDate().isBefore(current)) {
+            return wire;
+        }
+        store.rollValueDate(wire.id(), current);
+        store.event(wire.id(), wire.status(), wire.status(), actor, "VALUE_DATE_ROLLED | " + wire.valueDate() + " to " + current, now);
+        return new Wire(wire.id(), wire.requestHash(), wire.messageId(), wire.endToEndId(), wire.payment(), current,
+                wire.status(), wire.holdResumeStatus(), wire.duplicateSuspected(), wire.duplicateConfirmed(), wire.createdBy(),
+                wire.approvedBy(), wire.createdAt(), wire.updatedAt(), wire.version(), wire.pacs008());
     }
 
     @Transactional

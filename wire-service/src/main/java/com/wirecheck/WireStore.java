@@ -157,6 +157,11 @@ class WireStore {
         }
     }
 
+    /** Changes only the date, so the version check of the status change that follows still guards the wire. */
+    void rollValueDate(UUID id, LocalDate valueDate) {
+        jdbc.sql("UPDATE wires SET value_date = :valueDate WHERE id = :id").param("id", id).param("valueDate", valueDate).update();
+    }
+
     void event(UUID id, WireStatus from, WireStatus to, String actor, String reason, Instant now) {
         jdbc.sql("""
                 INSERT INTO wire_events (wire_id, from_status, to_status, actor, reason, occurred_at)

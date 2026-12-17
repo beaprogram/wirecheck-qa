@@ -375,6 +375,26 @@ class WireServicePostgresTest {
                 .andExpect(jsonPath("$.paths['/api/auth/token'].post.security").doesNotExist());
     }
 
+    /** ET-01 found that a wire approved after its value date was released with that past date (WC-D-007). */
+    @Test
+    void releasesAWireThatWaitedPastItsValueDateOnTheCurrentOne() throws Exception {
+        UUID account = account("20000.00");
+        WireView pending = created(payment(account, "10000.01", "Fixture Late Approval", "0021"));
+        assertThat(pending.valueDate()).isEqualTo(LocalDate.parse("2026-07-02"));
+        clock.set(Instant.parse("2026-07-06T15:00:00Z"));
+        action(pending.id(), "approve", "checker").andExpect(status().isOk());
+        action(pending.id(), "release", "checker").andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RELEASED")).andExpect(jsonPath("$.valueDate").value("2026-07-06"));
+        assertThat(jdbc.queryForObject("SELECT pacs008 FROM wires WHERE id = ?", String.class, pending.id()))
+                .contains("<IntrBkSttlmDt>2026-07-06</IntrBkSttlmDt>");
+        assertThat(jdbc.queryForList("SELECT reason FROM wire_events WHERE wire_id = ? ORDER BY id", String.class, pending.id()))
+                .contains("VALUE_DATE_ROLLED | 2026-07-02 to 2026-07-06");
+        WireView onTime = created(payment(account, "1.00", "Fixture On Time", "0022"));
+        action(onTime.id(), "release", "checker").andExpect(jsonPath("$.valueDate").value("2026-07-06"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM wire_events WHERE wire_id = ? AND reason LIKE 'VALUE_DATE_ROLLED%'",
+                Integer.class, onTime.id())).isZero();
+    }
+
     @Test
     void acceptsATokenForFifteenMinutesWithoutAnotherPasswordCheck() throws Exception {
         String token = token("maker", PASSWORD);
