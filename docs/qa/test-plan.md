@@ -31,6 +31,9 @@ Phase 8 deploys the Docker image and a PostgreSQL database to the Render free ti
 deploys each commit on `main` and then runs the [PAT suite](release-testing.md#post-application-testing)
 against the hosted URL as a gate.
 
+PAT only reads, with its own `VIEWER` user. When it fails, the workflow returns to the previous good image tag. A nightly
+reset restores the demo data.
+
 A free instance can take time to start. The workflow waits for the health check to report `UP` and
 the expected revision before PAT starts. Assertions are never retried, so a check that fails once fails the gate.
 The [deployment guide](ci-cd.md#hosted-demo) has the setup steps and the free tier limits.

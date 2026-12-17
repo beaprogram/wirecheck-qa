@@ -80,14 +80,17 @@ The [Postman collection](docs/qa/ci-cd.md#postman-collection) covers the main AP
 
 GitHub Actions runs every suite for each pull request, and Jenkins runs the full regression every night. From `main`,
 the workflow publishes the [Allure report](https://beaprogram.github.io/wirecheck-qa/) and the Docker image. It can also
-deploy that image to a hosted demo on Render and then run the post-application tests against it. See the
+deploy that image to a hosted demo on Render. Read-only post-application tests then check it, and a failure returns the demo to
+the previous good image. See the
 [CI and deployment guide](docs/qa/ci-cd.md) for the jobs and the Render setup.
 
 The hosted demo uses the Render free tier:
 
-- The app sleeps after 15 idle minutes. The next visitor can wait about two minutes for it to start.
+- The app sleeps after 15 idle minutes. The next visitor waits about 90 seconds for it to start.
+- The demo data resets every night at 08:17 UTC. Wires and balance changes from visitors are removed.
 - The 23:00 settlement job runs only while the app is awake, and its files are lost when the app restarts.
-- The free database expires after 30 days, so the demo data is rebuilt every month.
+- The free database expires after 30 days. To reseed it, delete `wirecheck-db` in Render, choose **Manual Sync** in the Blueprint,
+  and run `gh workflow run ci.yml --ref main`. Flyway loads the demo data again. See the [full steps](docs/qa/ci-cd.md#renew-the-database-every-30-days).
 
 ## Highlights
 

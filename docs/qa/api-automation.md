@@ -84,9 +84,9 @@ and that the bootstrap compiles only to the test classes.
 | Run | Tests run | Failures | Errors | Skipped |
 | --- | ---: | ---: | ---: | ---: |
 | TestNG smoke | 3 | 0 | 0 | 0 |
-| TestNG API | 40 | 0 | 0 | 0 |
-| TestNG regression | 40 | 0 | 0 | 0 |
-| Service Maven verify | 79 | 0 | 0 | 0 |
+| TestNG API | 41 | 0 | 0 | 0 |
+| TestNG regression | 41 | 0 | 0 | 0 |
+| Service Maven verify | 84 | 0 | 0 | 0 |
 
 Smoke is a subset of the API suite. API and regression currently run the
 same cases under different group selections.

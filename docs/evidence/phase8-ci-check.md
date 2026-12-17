@@ -45,6 +45,30 @@ The first three passed or looked complete, and were found by reading the output 
 | The secret scan reported no leaks after reading 0 commits. | The repository folder was empty inside the container. | Copy the repository in, and fail if commits were left out. |
 | The API job of the [next run](https://github.com/beaprogram/wirecheck-qa/actions/runs/50142792158) failed before any test started. | Maven Central refused downloads with HTTP 429. The saved Maven cache was incomplete, and a short plugin name caused ten extra lookups. | The first job fills the cache for the others, and the script uses the full plugin name. With that cache, the `full` and `ui` runs pass with Maven offline. |
 | The Allure report of that run showed 26 tests, all passed, although the API results were missing. | The report used whatever results it found. | The report job fails when a suite has no results, and such a report is not published. |
+| Maven Central refused downloads again, after a change to the workflow file. | The cache key includes that file, so the change started from an empty cache. | A changed key now starts from the newest earlier cache. |
+| Every image build downloaded from Maven Central, although an earlier layer was meant to hold the dependencies. | `dependency:go-offline` left out some of them. The real build ran online and hid the gap. | The layer now also runs an empty build, and the real build runs offline. |
+
+## Rollback rehearsal
+
+`deploy-hosted.sh` ran on 2026-12-17 against a local stand-in for the Render deploy hook. The stand-in replaced the app container with
+the requested tag and kept one PostgreSQL database. Commit `09379c1` was the earlier tag, and `969d45a` was the new one.
+
+| Case | Result | Live afterwards |
+| --- | --- | --- |
+| First deployment with a forced PAT failure | Failed. The message says that nothing was rolled back. | `09379c1` |
+| Deploy `09379c1` | PAT 8 of 8 passed | `09379c1` |
+| Deploy `969d45a` | PAT 8 of 8 passed | `969d45a` |
+| Deploy `969d45a` with a forced PAT failure | PAT failed 1 of 8. Rolled back, PAT 8 of 8 passed, and the run failed. | `09379c1` |
+| Deploy a tag that does not exist | Not ready in time. Rolled back, PAT 8 of 8 passed, and the run failed. | `09379c1` |
+| Create a wire as a visitor, then reset | No wires left, and all balances match the seed | `09379c1` |
+
+The forced failure ended with this message:
+
+```text
+FAIL  ghcr.io/beaprogram/wirecheck-qa:969d45a4741febde2e6893f18d8e0db0acbeece6 failed. Rolled back to ghcr.io/beaprogram/wirecheck-qa:09379c1a9b2b1f68dcd9805d154fa5cce29cfb1d, which is live and passed PAT.
+```
+
+The PAT password, the reset password, and the hook key did not appear in any saved file.
 
 ## Secret scan
 
