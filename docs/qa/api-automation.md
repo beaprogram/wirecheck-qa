@@ -67,15 +67,17 @@ identity for the HTTP self-approval assertion. Keep those capabilities out
 of deployable artifacts. A controllable clock could alter value dates or
 duplicate windows, and synthetic fixture creation could modify real balances.
 The normal service JAR contains neither the bootstrap nor its fixture controller.
+A service test checks that the fixture routes return 404 on the default profile
+and that the bootstrap compiles only to the test classes.
 
 ## Verified baseline
 
 | Run | Tests run | Failures | Errors | Skipped |
 | --- | ---: | ---: | ---: | ---: |
 | TestNG smoke | 3 | 0 | 0 | 0 |
-| TestNG API | 30 | 0 | 0 | 0 |
-| TestNG regression | 30 | 0 | 0 | 0 |
-| Service Maven verify | 66 | 0 | 0 | 0 |
+| TestNG API | 32 | 0 | 0 | 0 |
+| TestNG regression | 32 | 0 | 0 | 0 |
+| Service Maven verify | 68 | 0 | 0 | 0 |
 
 Smoke is a subset of the API suite. API and regression currently run the
 same cases under different group selections.

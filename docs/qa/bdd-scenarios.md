@@ -70,7 +70,7 @@ engine. The Maven profiles name their Surefire providers explicitly because both
 | Run | Tests run | Failures | Errors | Skipped |
 | --- | ---: | ---: | ---: | ---: |
 | Cucumber scenarios (`bdd`) | 31 | 0 | 0 | 0 |
-| API tests and scenarios (`full`) | 61 | 0 | 0 | 0 |
+| API tests and scenarios (`full`) | 63 | 0 | 0 | 0 |
 
 The count includes each example row. The [planted-bug check](../evidence/phase4-mutation-check.md)
 records which scenarios fail when a payment rule is broken.

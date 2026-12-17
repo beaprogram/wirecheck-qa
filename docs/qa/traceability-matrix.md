@@ -16,7 +16,7 @@ existing and planned checks, the table identifies the coverage already present.
 | BR-05 Independent maker-checker approval and amount threshold | WC-15, WC-16, WC-23 | [Postgres][postgres] threshold, role denial, direct self-approval check, and compliance flow | Headless role separation |
 | BR-06 Idempotency, conflict, and concurrent replay | WC-17, WC-18, WC-19, WC-44 | [Postgres][postgres] equivalent normalized requests, changed payload, and same-key concurrency | Load replay group |
 | BR-07 Duplicate confirmation and search window | WC-20, WC-21 | [Domain][domain] window lookup and [Postgres][postgres] confirmation and expiry | Browser confirmation scenario |
-| BR-08 Screening holds and compliance decisions | WC-22, WC-23, WC-24, WC-25 | [Domain][domain] case-insensitive matching and [Postgres][postgres] hold, clearance, late rescreen, and rejection. [Cucumber][bdd] covers all four cases, including WC-25 rescreening at approval and release. | Headless compliance queue checks |
+| BR-08 Screening holds and compliance decisions | WC-22, WC-23, WC-24, WC-25 | [Domain][domain] case-insensitive matching and [Postgres][postgres] hold, clearance, late rescreen, and rejection. [HTTP API][api] covers rescreening at approval and release. [Cucumber][bdd] covers all four cases, including WC-25 rescreening at approval and release. | Headless compliance queue checks |
 | BR-09 Teaching XML, settlement, rejection, and return | WC-26, WC-27, WC-28, WC-29, WC-30, WC-31 | [XML][xml] schema/parser checks and [Postgres][postgres] release, statuses, references, and returns | Browser XML visibility |
 | BR-10 Optimistic approval and one reservation | WC-32 | [Postgres][postgres] stale version and racing approvals | HTTP concurrency verified |
 
@@ -25,7 +25,7 @@ existing and planned checks, the table identifies the coverage already present.
 | Requirement | Test case IDs | Existing automation | Remaining coverage |
 | --- | --- | --- | --- |
 | SYS-01 Lifecycle and append-only audit | WC-33, WC-34 | [Domain][domain] transition matrix and [Postgres][postgres] checker rejection, history, and database trigger checks | Cross-layer audit assertions in browser scenarios |
-| SYS-02 REST contract, problems, reads and paging | WC-35, WC-36, WC-39 | [Postgres][postgres] account detail, problem codes, pagination, and schema generation | HTTP routes and response shapes verified |
+| SYS-02 REST contract, problems, reads and paging | WC-35, WC-36, WC-39 | [Postgres][postgres] account detail, problem codes, constraint violations, pagination, and schema generation | HTTP routes and response shapes verified |
 | SYS-03 Authentication and role-based controls | WC-16, WC-36, WC-38 | [Postgres][postgres] DB-backed login, Basic challenge, role access, and CSRF | Role-specific browser sessions |
 | SYS-04 Operator UI, queue, form errors, and timeline | WC-37, WC-38, WC-39 | [Postgres][postgres] server-rendered templates and authorization checks | Selenium execution in headless Chrome |
 | SYS-05 Build verification and release migration order | WC-40, WC-41, WC-42 | [Postgres][postgres] clean startup with Flyway head and actuator health. Local HTTP smoke verified the running app. | Smoke-first workflow, individual migration checkpoints, and upgrade from a prior tag when available |

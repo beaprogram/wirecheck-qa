@@ -4,6 +4,7 @@
 | --- | --- |
 | Status | Open, in progress, ready for retest, verified, or reopened |
 | Severity | Blocker, critical, major, or minor |
+| Priority | P1 to P3, with the point by which it needs a fix |
 | Affected revision | Commit, build ID, or identified pre-commit working copy |
 | Environment | App and test runner, database, OS or runner image |
 | Requirement and case | Requirement ID and linked case ID |
@@ -25,6 +26,11 @@ balances. Use synthetic IDs and redact auth headers and runtime credentials.
 
 Describe the intended contract and the exact difference seen in the failing
 run. Attach the relevant evidence excerpt and the exact command.
+
+## Triage
+
+Explain the severity and priority. State who or what is affected, and whether
+the unmodified release can reach the failure.
 
 ## Root cause and fix
 

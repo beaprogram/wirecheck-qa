@@ -25,8 +25,9 @@ existed. Its logs were not kept. This run replaces it and adds the fourth bug.
 | 3. A suspected duplicate is not stopped | 1 of 30 | 2 of 31 | WC-20, WC-21 |
 | 4. Approval and release do not rescreen | 0 of 30 | 2 of 31 | WC-25 |
 
-Only the scenarios detect bug 4 over HTTP. The API suite has no late screening
-test. The service integration tests also cover that rule, but they were not part
+In this run, only the scenarios detected bug 4 over HTTP. The API suite had no late
+screening test. That gap is now closed, as the [rerun](#rerun-after-the-gap-was-closed)
+shows. The service integration tests also cover that rule, but they were not part
 of this check.
 
 All changes are in [WireService.java](../../wire-service/src/main/java/com/wirecheck/WireService.java).
@@ -122,6 +123,33 @@ JSON path status doesn't match.
 Expected: ON_HOLD
   Actual: APPROVED
 ```
+
+## Rerun after the gap was closed
+
+Bugs 2 and 4 were planted again on 2026-12-17 in copies of `aff4b84`. That revision
+adds two API tests for rescreening and maps constraint violations to business errors.
+The unmodified source passed all 32 API tests and 31 scenarios.
+
+| Bug | API tests failed | Scenarios failed | Change from the first run |
+| --- | ---: | ---: | --- |
+| 2. The self-approval check is removed | 1 of 32 | 1 of 31 | The response is now HTTP 422 with `DATA_RULE_VIOLATION`, not HTTP 500 |
+| 4. Approval and release do not rescreen | 2 of 32 | 2 of 31 | The API suite now detects it |
+
+The `regression` group therefore catches bug 4 without the scenarios:
+
+| API test | Expected status | Actual status |
+| --- | --- | --- |
+| `WireApiTest.rescreensBeforeApproval` | ON_HOLD | APPROVED |
+| `WireApiTest.rescreensBeforeRelease` | ON_HOLD | RELEASED |
+
+```text
+JSON path status doesn't match.
+Expected: ON_HOLD
+  Actual: APPROVED
+```
+
+Bug 2 still fails both suites because the `SELF_APPROVAL` refusal is missing. See
+[WC-D-003](../defect-reports/WC-D-003-constraint-violation-http-500.md) for the HTTP 500.
 
 ## Repeat the check
 
