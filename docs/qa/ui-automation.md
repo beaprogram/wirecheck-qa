@@ -52,7 +52,7 @@ the CSRF token. Results are saved in the run's `reports/allure-results` director
 
 Replace `RUN` with the suffix printed at the end of the run.
 
-`full` does not include this suite, so it can run on machines without Chrome. Call
+`full` does not include this suite or the [release checks](release-testing.md), so it can run on machines without Chrome. Call
 `ui` as a separate CI step.
 
 ## Coverage

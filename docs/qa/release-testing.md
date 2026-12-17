@@ -1,0 +1,141 @@
+# Release testing
+
+These checks run against the Docker image that would ship, with its seeded
+synthetic data and no QA fixture routes. They cover complete wire journeys,
+settlement files, deployment order, an upgrade, and post-application testing (PAT).
+
+## Run the release checks
+
+Install Google Chrome and `jq`, prepare Java 21 and Docker as described in the
+[environment setup](environments.md#configuration-and-execution), then run:
+
+```bash
+./scripts/run-release-tests.sh
+./scripts/run-release-tests.sh -Dbrowser.mode=remote
+```
+
+The second command uses the [Selenium container](ui-automation.md#use-the-selenium-container)
+instead of Chrome on the host.
+
+The script builds the current image and a baseline image, then runs the checks in its
+own Compose project with random ports. It removes the containers and database at
+the end. Logs, reports, message files, and upgrade snapshots stay in
+`.local/release.RUN`. The `wirecheck-release` images stay in Docker so that the next
+run builds faster.
+
+`BASELINE` selects the revision to upgrade from. The default is `110d46e`, the
+Phase 2 service baseline:
+
+```bash
+BASELINE=110d46e ./scripts/run-release-tests.sh
+```
+
+The revision has the suffix `-modified` when the service, root POM, Dockerfile, or Compose
+file has uncommitted changes.
+
+## Deployment order
+
+The script stops at the first failed step.
+
+| Step | Check | Case |
+| ---: | --- | --- |
+| 1 | The app exits with an error when the database is not available. | WC-41 |
+| 2 | An empty database receives every migration in version order, and the app reports healthy. | WC-41 |
+| 3 | The end-to-end and PAT suites pass. | WC-26 to WC-29, WC-43 |
+| 4 | A restart applies no migration again. | WC-41 |
+| 5 | The baseline image starts on a new database and creates released, pending, held, and approved wires. | WC-42 |
+| 6 | The current image starts on that database. The wires, audit events, message file, and balance are unchanged. | WC-42 |
+| 7 | Applied migrations are unchanged, and the number of new migrations is recorded. | WC-42 |
+| 8 | Wires created before the upgrade can be approved and released, and PAT passes again. | WC-42, WC-43 |
+
+[MigrationOrderTest](../../wire-service/src/test/java/com/wirecheck/MigrationOrderTest.java)
+runs with `./mvnw -B clean verify`. It stops after V1 to check the empty schema and the
+audit trigger, confirms that a wire stored at V1 survives V2, and confirms that Flyway
+stops when an applied migration has changed.
+
+## End-to-end journeys
+
+[WireE2eTest](../../qa-automation/src/test/java/com/wirecheck/qa/WireE2eTest.java)
+has two tests in the `e2e` group.
+
+| Test | What it checks |
+| --- | --- |
+| `wireMovesFromEntryToReturnAcrossThreeRoles` | The maker enters a 12,500.00 CAD wire in the browser. The checker approves and releases it in a second session. Compliance settles it and returns it through the API, then sees the result in a third session. Balances are checked at each step, and sending the return twice credits the account once. |
+| `settlementFilesReconcileWithAccountMovements` | Four released wires each produce a message file. The file totals per currency match the account debits. One wire is then rejected and one returned, and only the two settled wires stay debited. |
+
+WireCheck has no page for settlement or returns, so compliance sends those messages
+through the API.
+
+## Settlement files
+
+WireCheck creates one `pacs.008` message for each released wire. It has no
+combined settlement file for a day or batch. The settlement check therefore saves the
+message for each wire and reconciles them as a set. For each file, it checks:
+
+- The [teaching schema](../domain/messages.md) and a message ID that no other file uses.
+- The message ID, end-to-end ID, value date, currency, amount, and creditor name against the API.
+- The total per currency against the change in the account balance.
+
+The files are saved in `.local/release.RUN/e2e/settlement-files`.
+
+## Post-application testing
+
+[WirePatTest](../../qa-automation/src/test/java/com/wirecheck/qa/WirePatTest.java)
+is the `pat` group. It needs no fixture key and can run against any deployed instance.
+
+| Check | Writes data |
+| --- | --- |
+| Health is `UP`, and `/actuator/info` reports the expected revision. | No |
+| The maker, checker, and compliance user can each read wires and an account. | No |
+| Anonymous and wrong-role requests are refused. | No |
+| The checker can sign in and open the approval queue, and the QA fixture routes return 404. | No |
+| A 1.00 CAD wire is released, settled, and returned, and the balance ends unchanged. | Yes |
+
+Set `BASE_URL` and the three [username and password pairs](environments.md#configuration-and-execution),
+then run:
+
+```bash
+./mvnw -B -pl qa-automation -Papi-tests -Dgroups=pat \
+  -Dpat.revision=REVISION -Dpat.write=true clean test
+```
+
+Replace `REVISION` with the revision that was deployed. A check is skipped when
+its setting is missing. Record a skipped check as **blocked** in the release record:
+
+| Setting | When it is missing |
+| --- | --- |
+| `pat.revision` | The revision check is skipped. |
+| `pat.write=true` | The wire check is skipped, and the run changes no wires or balances. |
+
+The wire check leaves one `RETURNED` wire and its audit events in the database.
+
+An image reports its revision only when it is built with one. Otherwise it
+reports `unknown`:
+
+```bash
+WIRECHECK_REVISION=$(git rev-parse --short HEAD) docker compose up -d --build
+```
+
+`/actuator/info` is public, like `/actuator/health`, and shows only this value.
+
+## Limits
+
+- The repository has no release tag. The upgrade starts from a chosen commit, so WC-42
+  still needs a run against the first tagged release.
+- The baseline and the current revision both use V1 and V2. The upgrade shows that the
+  new app works with existing data, but it has no new migration to apply.
+- PAT has run only against local containers. No deployed demo exists yet.
+- The upgrade stops the app before the new version starts. Running two versions side by
+  side is not tested.
+
+## Verified baseline
+
+Both runs used the image built from `9325aec` and upgraded from `110d46e`.
+
+| Run | End to end | PAT | PAT after the upgrade | Deployment steps |
+| --- | --- | --- | --- | --- |
+| Local Chrome 159 | 2 of 2 passed | 7 of 7 passed | 7 of 7 passed | All passed |
+| Selenium container with Chrome 159 | 2 of 2 passed | 7 of 7 passed | 7 of 7 passed | All passed |
+
+The PAT count includes one row for each role. The [planted-change check](../evidence/phase6-release-mutation-check.md)
+shows which step fails when the image, a migration, or a message file is wrong.

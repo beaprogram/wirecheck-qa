@@ -17,7 +17,7 @@ existing and planned checks, the table identifies the coverage already present.
 | BR-06 Idempotency, conflict, and concurrent replay | WC-17, WC-18, WC-19, WC-44 | [Postgres][postgres] equivalent normalized requests, changed payload, and same-key concurrency | Load replay group |
 | BR-07 Duplicate confirmation and search window | WC-20, WC-21 | [Domain][domain] window lookup and [Postgres][postgres] confirmation and expiry. [Browser][ui] covers confirmation. | None for release 1.0 |
 | BR-08 Screening holds and compliance decisions | WC-22, WC-23, WC-24, WC-25 | [Domain][domain] case-insensitive matching and [Postgres][postgres] hold, clearance, late rescreen, and rejection. [HTTP API][api] covers rescreening at approval and release. [Cucumber][bdd] covers all four cases, including WC-25 rescreening at approval and release. [Browser][ui] covers the hold queue. | None for release 1.0 |
-| BR-09 Teaching XML, settlement, rejection, and return | WC-26, WC-27, WC-28, WC-29, WC-30, WC-31 | [XML][xml] schema/parser checks and [Postgres][postgres] release, statuses, references, and returns. [Browser][ui] covers the visible XML. | None for release 1.0 |
+| BR-09 Teaching XML, settlement, rejection, and return | WC-26, WC-27, WC-28, WC-29, WC-30, WC-31 | [XML][xml] schema/parser checks and [Postgres][postgres] release, statuses, references, and returns. [Browser][ui] covers the visible XML. [Release E2E][e2e] reconciles message files with balances. | None for release 1.0 |
 | BR-10 Optimistic approval and one reservation | WC-32 | [Postgres][postgres] stale version and racing approvals | HTTP concurrency verified |
 
 ## System and release requirements
@@ -28,17 +28,17 @@ existing and planned checks, the table identifies the coverage already present.
 | SYS-02 REST contract, problems, reads and paging | WC-35, WC-36, WC-39 | [Postgres][postgres] account detail, problem codes, constraint violations, pagination, and schema generation | HTTP routes and response shapes verified |
 | SYS-03 Authentication and role-based controls | WC-16, WC-36, WC-38 | [Postgres][postgres] DB-backed login, Basic challenge, role access, and CSRF. [Browser][ui] covers each role's session. | None for release 1.0 |
 | SYS-04 Operator UI, queue, form errors, and timeline | WC-37, WC-38, WC-39 | [Postgres][postgres] server-rendered templates and authorization checks. [Browser][ui] covers forms, queues, timeline, and paging. | Other browsers, small screens, and a full accessibility review |
-| SYS-05 Build verification and release migration order | WC-40, WC-41, WC-42 | [Postgres][postgres] clean startup with Flyway head and actuator health. Local HTTP smoke verified the running app. | Smoke-first workflow, individual migration checkpoints, and upgrade from a prior tag when available |
+| SYS-05 Build verification and release migration order | WC-40, WC-41, WC-42 | [Postgres][postgres] clean startup with Flyway head and actuator health. [MigrationOrder][order] checks each migration. The [release script][release] checks startup order, restart, and an upgrade from `110d46e`. | Smoke-first workflow and an upgrade from the first release tag |
 | SYS-06 Performance and post-run reconciliation | WC-44 | [Postgres][postgres] transactional correctness under focused race tests | JMeter workload, measured results, and independent reconciliation |
-| SYS-07 Post-application testing | WC-43 | Local HTTP smoke establishes the candidate subset. | PAT workflow results against an approved deployed revision |
+| SYS-07 Post-application testing | WC-43 | [PAT][pat] runs against the local image before and after an upgrade. | PAT against an approved deployed demo |
 
 ## Independent HTTP automation
 
 [WireApiTest][api] now exercises BR-01 through BR-10 and the API portions
 of SYS-01 through SYS-03 over HTTP. The automation locations above retain the service baseline alongside the independent HTTP suite. See the [execution notes](api-automation.md)
 for group selection, response schemas, and fixture isolation. The
-[browser suite](ui-automation.md) covers the operator pages. Deployment-order testing, the load baseline, and PAT are separate
-release checkpoints.
+[browser suite](ui-automation.md) covers the operator pages. The [release checks](release-testing.md)
+cover deployment order and PAT. The load baseline is a separate release checkpoint.
 
 ## Business scenarios
 
@@ -64,11 +64,19 @@ The [planted-bug check](../evidence/phase4-mutation-check.md) shows which scenar
 | HTTP API | [WireApiTest.java][api] |
 | BDD | [Feature files][bdd] |
 | Browser | [WireUiTest.java][ui] |
+| MigrationOrder | [MigrationOrderTest.java][order] |
+| Release E2E | [WireE2eTest.java][e2e] |
+| PAT | [WirePatTest.java][pat] |
+| Release script | [run-release-tests.sh][release] |
 
 [domain]: ../../wire-service/src/test/java/com/wirecheck/DomainRulesTest.java
 [postgres]: ../../wire-service/src/test/java/com/wirecheck/WireServicePostgresTest.java
 [xml]: ../../wire-service/src/test/java/com/wirecheck/WireXmlTest.java
 
+[order]: ../../wire-service/src/test/java/com/wirecheck/MigrationOrderTest.java
+[e2e]: ../../qa-automation/src/test/java/com/wirecheck/qa/WireE2eTest.java
+[pat]: ../../qa-automation/src/test/java/com/wirecheck/qa/WirePatTest.java
+[release]: ../../scripts/run-release-tests.sh
 [ui]: ../../qa-automation/src/test/java/com/wirecheck/qa/WireUiTest.java
 [bdd]: ../../qa-automation/src/test/resources/features/
 [api]: ../../qa-automation/src/test/java/com/wirecheck/qa/WireApiTest.java

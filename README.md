@@ -61,6 +61,7 @@ To run the separate HTTP tests, use the [API automation instructions](docs/qa/ap
 The [business scenarios](docs/qa/bdd-scenarios.md) describe the payment rules in Gherkin and run the same way.
 The [browser suite](docs/qa/ui-automation.md) runs the operator pages in headless Chrome.
 The runner provisions its own disposable app and PostgreSQL database.
+The [release checks](docs/qa/release-testing.md) test the Docker image itself, including startup order, an upgrade, and post-application tests.
 
 ## Processing and scope
 
