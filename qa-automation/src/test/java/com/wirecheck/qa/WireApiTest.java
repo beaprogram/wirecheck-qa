@@ -221,6 +221,37 @@ public class WireApiTest {
     }
 
     @Test(groups = {"api", "regression"})
+    public void rescreensBeforeApproval() {
+        String debtor = fixtures.account();
+        var payment = domestic(debtor, "11000.00");
+        payment.put("creditorName", "Fixture Creditor " + key());
+        Response wire = fixtures.create(payment);
+        wire.then().body("status", equalTo("PENDING_APPROVAL"));
+        String id = wire.path("id");
+        fixtures.watch((String) payment.get("creditorName"));
+        api.action(CHECKER, id, "approve").then().spec(json(200, "wire"))
+                .body("status", equalTo("ON_HOLD")).body("approvedBy", nullValue());
+        balances(debtor, "30000.00", "0");
+        api.events(id).then().spec(json(200, "events")).body("reason[-1]", equalTo("SANCTIONS_MATCH"));
+    }
+
+    @Test(groups = {"api", "regression"})
+    public void rescreensBeforeRelease() {
+        String debtor = fixtures.account();
+        var payment = domestic(debtor, "50.00");
+        payment.put("creditorName", "Fixture Creditor " + key());
+        Response wire = fixtures.create(payment);
+        wire.then().body("status", equalTo("APPROVED"));
+        String id = wire.path("id");
+        fixtures.watch((String) payment.get("creditorName"));
+        api.action(CHECKER, id, "release").then().spec(json(200, "wire")).body("status", equalTo("ON_HOLD"));
+        api.pacs008(id).then().spec(problem(409, "PACS008_UNAVAILABLE"));
+        balances(debtor, "29950.00", "50.00");
+        api.decision(id, false).then().spec(json(200, "wire")).body("status", equalTo("REJECTED"));
+        balances(debtor, "30000.00", "0");
+    }
+
+    @Test(groups = {"api", "regression"})
     public void checkerRejectsPendingWireWithoutTakingFunds() {
         String debtor = fixtures.account();
         String id = fixtures.create(domestic(debtor, "12000.00")).path("id");
