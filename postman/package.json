@@ -1,0 +1,8 @@
+{
+  "name": "wirecheck-postman",
+  "private": true,
+  "description": "Pins the Newman version that runs the WireCheck collection.",
+  "dependencies": {
+    "newman": "6.2.3"
+  }
+}
