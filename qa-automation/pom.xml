@@ -72,6 +72,10 @@
       <version>${allure.version}</version><scope>test</scope>
     </dependency>
     <dependency>
+      <groupId>io.qameta.allure</groupId><artifactId>allure-cucumber8-jvm</artifactId>
+      <version>${allure.version}</version><scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>org.seleniumhq.selenium</groupId><artifactId>selenium-chrome-driver</artifactId><scope>test</scope>
     </dependency>
     <dependency>
@@ -94,7 +98,7 @@
         <groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId>
         <configuration><reportsDirectory>${wirecheck.api.reports}</reportsDirectory><skipTests>${wirecheck.skip-api}</skipTests><failIfNoTests>true</failIfNoTests>
           <systemPropertyVariables>
-            <cucumber.plugin>pretty,html:${wirecheck.api.reports}/cucumber.html,json:${wirecheck.api.reports}/cucumber.json</cucumber.plugin>
+            <cucumber.plugin>pretty,html:${wirecheck.api.reports}/cucumber.html,json:${wirecheck.api.reports}/cucumber.json,io.qameta.allure.cucumber8jvm.AllureCucumber8Jvm</cucumber.plugin>
             <allure.results.directory>${wirecheck.api.reports}/allure-results</allure.results.directory>
             <cucumber.publish.quiet>true</cucumber.publish.quiet>
             <cucumber.junit-platform.naming-strategy>long</cucumber.junit-platform.naming-strategy>

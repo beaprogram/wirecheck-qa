@@ -27,7 +27,8 @@ import java.util.logging.Level;
  * Set browser.mode=remote to use a Selenium server instead of the local Chrome.
  */
 final class Browser implements AutoCloseable {
-    private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    /** A slow host needs more seconds to load a page. Assertions are never repeated. */
+    private static final Duration TIMEOUT = Duration.ofSeconds(Integer.getInteger("browser.timeout", 10));
     private final RemoteWebDriver driver;
     private final String origin;
 
