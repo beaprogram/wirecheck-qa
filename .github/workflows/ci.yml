@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      force_pat_failure:
+        description: Make PAT fail after the deployment, to rehearse the rollback
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -77,9 +82,45 @@ jobs:
           path: .local
           include-hidden-files: true
 
+  build-image:
+    name: Build the image
+    needs: service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - id: baseline
+        name: Check out the latest release for the upgrade test
+        run: |
+          tag=$(git describe --tags --abbrev=0 --match 'v*' HEAD^)
+          git worktree add -q --detach "$RUNNER_TEMP/baseline" "$tag"
+          echo "directory=$RUNNER_TEMP/baseline" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # The cache keeps the layer with the Maven dependencies, so Maven Central is needed only when a pom.xml changes.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: wirecheck-current
+          build-args: REVISION=${{ github.sha }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=current
+          cache-to: type=gha,scope=current,mode=max
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ steps.baseline.outputs.directory }}
+          load: true
+          tags: wirecheck-baseline
+          cache-from: type=gha,scope=baseline
+          cache-to: type=gha,scope=baseline,mode=max
+      - run: docker save wirecheck-current wirecheck-baseline | gzip -1 > "$RUNNER_TEMP/images.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: images, path: "${{ runner.temp }}/images.tar.gz", compression-level: 0, retention-days: 3 }
+
   release:
     name: Release checks
-    needs: service
+    needs: build-image
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -87,7 +128,10 @@ jobs:
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: 21, cache: maven, cache-dependency-path: "**/pom.xml\n.github/workflows/ci.yml" }
-      - run: ./scripts/run-release-tests.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: images, path: "${{ runner.temp }}" }
+      - run: docker load -i "$RUNNER_TEMP/images.tar.gz"
+      - run: CURRENT_IMAGE=wirecheck-current BASELINE_IMAGE=wirecheck-baseline ./scripts/run-release-tests.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -97,7 +141,7 @@ jobs:
 
   postman:
     name: Postman collection
-    needs: service
+    needs: build-image
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -105,7 +149,10 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: npm, cache-dependency-path: postman/package-lock.json }
-      - run: ./scripts/run-postman-tests.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: images, path: "${{ runner.temp }}" }
+      - run: docker load -i "$RUNNER_TEMP/images.tar.gz"
+      - run: WIRECHECK_IMAGE=wirecheck-current ./scripts/run-postman-tests.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -115,7 +162,7 @@ jobs:
 
   performance:
     name: Performance smoke
-    needs: service
+    needs: build-image
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -130,8 +177,11 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/jmeter.tgz" https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-5.6.3.tgz
           echo "$JMETER_SHA512  $RUNNER_TEMP/jmeter.tgz" | sha512sum -c -
           tar -xzf "$RUNNER_TEMP/jmeter.tgz" -C "$RUNNER_TEMP"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: images, path: "${{ runner.temp }}" }
+      - run: docker load -i "$RUNNER_TEMP/images.tar.gz"
       # Shared runners have unsteady speed, so this run checks errors and balances only.
-      - run: JMETER="$RUNNER_TEMP/apache-jmeter-5.6.3/bin/jmeter" ./scripts/run-performance-tests.sh smoke
+      - run: WIRECHECK_IMAGE=wirecheck-current JMETER="$RUNNER_TEMP/apache-jmeter-5.6.3/bin/jmeter" ./scripts/run-performance-tests.sh smoke
       - name: Show the results
         if: always()
         run: cat .local/performance-*/summary.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -192,7 +242,7 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
-  image:
+  publish-image:
     name: Publish the image
     needs: [secret-scan, suites, release, postman, performance]
     if: github.ref == 'refs/heads/main'
@@ -200,44 +250,73 @@ jobs:
     timeout-minutes: 15
     permissions: { contents: read, packages: write }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: images, path: "${{ runner.temp }}" }
+      - run: docker load -i "$RUNNER_TEMP/images.tar.gz"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
-      - run: |
-          image=ghcr.io/beaprogram/wirecheck-qa
-          docker build --build-arg "REVISION=$GITHUB_SHA" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            -t "$image:$GITHUB_SHA" -t "$image:main" .
-          docker push "$image:$GITHUB_SHA"
-          docker push "$image:main"
+      # The commit tag never moves. A second run for the same commit keeps the image that was published first.
+      - name: Push the tested image under its commit
+        run: |
+          image=ghcr.io/beaprogram/wirecheck-qa:$GITHUB_SHA
+          if docker manifest inspect "$image" >/dev/null 2>&1; then
+            echo "$image exists and stays as it is."
+          else
+            docker tag wirecheck-current "$image"
+            docker push "$image"
+          fi
+      # Render needs a first image before any deployment can pass PAT. After the setup, only a passed PAT moves this tag.
+      - name: Provide a stable tag for the Render setup
+        if: vars.RENDER_URL == ''
+        run: docker buildx imagetools create -t ghcr.io/beaprogram/wirecheck-qa:stable "ghcr.io/beaprogram/wirecheck-qa:$GITHUB_SHA"
 
   # Runs only after the Render setup in docs/qa/ci-cd.md. Until then, GitHub shows this job as skipped.
   deploy:
     name: Deploy to Render and run PAT
-    needs: image
+    needs: publish-image
     if: github.ref == 'refs/heads/main' && vars.RENDER_URL != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
+    permissions: { contents: read, packages: write, deployments: read }
     concurrency: { group: render, cancel-in-progress: false }
     environment: { name: render, url: "${{ vars.RENDER_URL }}" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: 21, cache: maven, cache-dependency-path: "**/pom.xml\n.github/workflows/ci.yml" }
-      - name: Deploy the tested commit
+      # A deployment is marked as successful only when this job passed, so its commit also passed PAT.
+      - name: Find the previous good tag
+        id: previous
         env:
-          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          test -n "$DEPLOY_HOOK" || { echo "Set the RENDER_DEPLOY_HOOK_URL secret." >&2; exit 1; }
-          printf 'url = "%s&imgURL=ghcr.io%%2Fbeaprogram%%2Fwirecheck-qa%%3A%s"\n' "$DEPLOY_HOOK" "$GITHUB_SHA" | curl -fsS -o /dev/null -X POST -K -
-      - name: Wait for the revision and run PAT once
+          deployments=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=render&per_page=100" --jq '.[] | "\(.id) \(.sha)"')
+          while read -r id sha; do
+            if [[ -z "$id" || "$sha" == "$GITHUB_SHA" ]]; then continue; fi
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --jq 'any(.[]; .state == "success")')
+            if [[ "$passed" == true ]]; then
+              echo "The previous good tag is $sha."
+              echo "commit=$sha" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done <<< "$deployments"
+      - name: Deploy the tag, run PAT, and roll back if it fails
         env:
           BASE_URL: ${{ vars.RENDER_URL }}
-        run: ./scripts/run-hosted-pat.sh "$GITHUB_SHA"
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          WIRECHECK_PAT_PASSWORD: ${{ secrets.WIRECHECK_PAT_PASSWORD }}
+          FORCE_PAT_FAILURE: ${{ inputs.force_pat_failure }}
+          PREVIOUS: ${{ steps.previous.outputs.commit }}
+        run: ./scripts/deploy-hosted.sh "$GITHUB_SHA" "$PREVIOUS"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      # Render uses this tag when it redeploys by itself, for example after a change to its settings.
+      - name: Mark the tag as stable
+        run: docker buildx imagetools create -t ghcr.io/beaprogram/wirecheck-qa:stable "ghcr.io/beaprogram/wirecheck-qa:$GITHUB_SHA"
       - name: Show the results
         if: always()
-        run: cat .local/hosted-pat.*/summary.txt >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat .local/deploy.*/summary.txt .local/hosted-pat.*/summary.txt >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

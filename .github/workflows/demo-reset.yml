@@ -1,0 +1,34 @@
+name: Demo reset
+
+on:
+  schedule:
+    # 04:17 in Halifax in winter and 05:17 in summer, after the 23:00 settlement job.
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A reset and a deployment never run together.
+concurrency:
+  group: render
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  reset:
+    name: Restore the seeded demo data
+    if: vars.RENDER_URL != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - env:
+          BASE_URL: ${{ vars.RENDER_URL }}
+          WIRECHECK_RESET_PASSWORD: ${{ secrets.WIRECHECK_RESET_PASSWORD }}
+          WIRECHECK_PAT_PASSWORD: ${{ secrets.WIRECHECK_PAT_PASSWORD }}
+        run: ./scripts/run-demo-reset.sh | tee -a "$GITHUB_STEP_SUMMARY"

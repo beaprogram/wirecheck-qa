@@ -12,7 +12,8 @@ services:
     name: wirecheck
     runtime: image
     image:
-      url: ghcr.io/beaprogram/wirecheck-qa:main
+      # Each deployment names a commit tag. Render uses this tag only when it redeploys by itself.
+      url: ghcr.io/beaprogram/wirecheck-qa:stable
     plan: free
     healthCheckPath: /actuator/health
     envVars:
@@ -33,6 +34,11 @@ services:
         fromDatabase: { name: wirecheck-db, property: password }
       - key: WIRECHECK_TOKEN_KEY
         generateValue: true
+      # Bcrypt hashes of the two machine users. Render asks for them once. The passwords are GitHub secrets.
+      - key: WIRECHECK_PAT_PASSWORD_HASH
+        sync: false
+      - key: WIRECHECK_RESET_PASSWORD_HASH
+        sync: false
       # Render ends TLS before the app, so redirects and secure cookies depend on the forwarded headers.
       - key: SERVER_FORWARD_HEADERS_STRATEGY
         value: framework

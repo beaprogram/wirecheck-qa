@@ -2,6 +2,7 @@
 # Runs the JMeter workload against the shipped image in its own Compose project, then reconciles the database.
 # Usage: run-performance-tests.sh [smoke|load|stress|contention]
 # Override the profile with PAYERS, READERS, or DURATION in seconds. Set JMETER to use another JMeter 5.6.3.
+# Set WIRECHECK_IMAGE to use an image that was already built.
 # Every run fails on a request error or a reconciliation difference. MAX_P95_MS, MAX_MEDIAN_MS, and MIN_THROUGHPUT
 # add limits for this computer. The load profile has defaults. Set one to an empty value to turn it off.
 set -euo pipefail
@@ -40,13 +41,16 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)" POSTGRES_USER=wirecheck POSTGRES_DB=wirecheck
-export POSTGRES_PORT=0 WIRECHECK_PORT=0 WIRECHECK_SETTLEMENT_CRON=- WIRECHECK_IMAGE=wirecheck-release:$revision
+export POSTGRES_PORT=0 WIRECHECK_PORT=0 WIRECHECK_SETTLEMENT_CRON=-
 export WIRECHECK_MAKER_USERNAME=maker WIRECHECK_CHECKER_USERNAME=checker WIRECHECK_COMPLIANCE_USERNAME=compliance
 # These are the published synthetic credentials from the Flyway demo fixtures.
 export WIRECHECK_MAKER_PASSWORD='WireCheck-Demo-Only!'
 export WIRECHECK_CHECKER_PASSWORD="$WIRECHECK_MAKER_PASSWORD" WIRECHECK_COMPLIANCE_PASSWORD="$WIRECHECK_MAKER_PASSWORD"
 
-docker build -q --build-arg "REVISION=$revision" -t "$WIRECHECK_IMAGE" . > "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; exit 1; }
+if [[ -z "${WIRECHECK_IMAGE:-}" ]]; then
+    export WIRECHECK_IMAGE=wirecheck-release:$revision
+    docker build -q --build-arg "REVISION=$revision" -t "$WIRECHECK_IMAGE" . > "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; exit 1; }
+fi
 stack up -d --no-build app > "$run/compose.log" 2>&1
 address=$(stack port app 8080)
 for ((i=0; i<60; i++)); do

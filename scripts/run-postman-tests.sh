@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Runs the Postman collection with Newman. It starts the shipped image, unless BASE_URL names a running app.
+# Set WIRECHECK_IMAGE to use an image that was already built.
 # Usage: run-postman-tests.sh [Newman options]
 set -euo pipefail
 umask 077
@@ -26,8 +27,10 @@ npm ci --prefix postman --no-audit --no-fund > "$run/npm.log" 2>&1 || { tail -20
 if [[ -z "${BASE_URL:-}" ]]; then
     export POSTGRES_PASSWORD="$(openssl rand -hex 24)" POSTGRES_USER=wirecheck POSTGRES_DB=wirecheck
     export POSTGRES_PORT=0 WIRECHECK_PORT=0 WIRECHECK_SETTLEMENT_CRON=-
-    export WIRECHECK_IMAGE=wirecheck-postman
-    docker build -q -t "$WIRECHECK_IMAGE" . > "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; exit 1; }
+    if [[ -z "${WIRECHECK_IMAGE:-}" ]]; then
+        export WIRECHECK_IMAGE=wirecheck-postman
+        docker build -q -t "$WIRECHECK_IMAGE" . > "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; exit 1; }
+    fi
     started=1
     stack up -d --no-build app > "$run/compose.log" 2>&1
     BASE_URL="http://$(stack port app 8080)"
