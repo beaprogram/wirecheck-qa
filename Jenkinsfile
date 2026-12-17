@@ -1,4 +1,5 @@
-// Nightly regression. The agent needs Java 21, Docker with Compose, Chrome, jq, Node.js, and JMeter 5.6.3.
+// Nightly regression. The agent needs Java 21, Docker with Compose, Chrome, jq, htpasswd, Node.js, and
+// JMeter 5.6.3.
 pipeline {
     agent any
     options {
@@ -25,7 +26,8 @@ pipeline {
         stage('Build and service tests') { steps { sh './mvnw -B clean verify' } }
         stage('Smoke') { steps { sh './scripts/run-api-tests.sh smoke' } }
         stage('API and scenarios') { steps { sh './scripts/run-api-tests.sh full' } }
-        stage('Browser') { steps { sh './scripts/run-api-tests.sh ui' } }
+        stage('Browser with local Chrome') { steps { sh './scripts/run-api-tests.sh ui' } }
+        stage('Browser in the Selenium container') { steps { sh './scripts/run-api-tests.sh ui -Dbrowser.mode=remote' } }
         stage('Release checks') { steps { sh './scripts/run-release-tests.sh' } }
         stage('Postman') { steps { sh './scripts/run-postman-tests.sh' } }
         // The shell does not have the parameter on the first build of a new job, but params has its default.
