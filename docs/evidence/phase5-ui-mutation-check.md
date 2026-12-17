@@ -35,6 +35,13 @@ the API tests and scenarios check separately.
 
 Each failure saved a screenshot of every open session.
 
+## Failure evidence in both browser modes
+
+Bug 3 was planted again after remote mode and Allure were added. The same two tests
+failed with local Chrome and with the Selenium container. In both modes, each failed
+test had a screenshot, the page source with the CSRF token hidden, and the browser
+console log in its Allure result. Passing tests had no attachments.
+
 ## Stability
 
 An early version of the suite failed intermittently with the ChromeDriver error

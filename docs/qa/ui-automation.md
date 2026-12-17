@@ -16,8 +16,41 @@ setup](environments.md#configuration-and-execution), then run:
 Selenium Manager downloads a ChromeDriver that matches the installed Chrome, so the
 first run needs network access. The script turns off Selenium's usage statistics.
 
-The suite uses the same disposable app and database as the API tests. If a test
-fails, the run saves one screenshot per open session under `reports/screenshots`.
+The suite uses the same disposable app and database as the API tests.
+
+### Use the Selenium container
+
+```bash
+./scripts/run-api-tests.sh ui -Dbrowser.mode=remote
+```
+
+Remote mode starts the pinned `selenium/standalone-chrome` service from
+[docker-compose.yml](../../docker-compose.yml) in its own Compose project, runs the
+tests in its Chrome, and removes it. It does not need Chrome on the host.
+
+| Property | Default | Use |
+| --- | --- | --- |
+| `browser.mode` | `local` | `local` starts Chrome on this machine. `remote` uses a Selenium server. |
+| `browser.remote.url` | `http://127.0.0.1:4444` | Address of the Selenium server. The script sets it. |
+| `browser.base.url` | `BASE_URL` | Address of the app as the browser sees it. The script sets it in remote mode. |
+
+On Linux, the script makes the app listen on all interfaces in remote mode so that
+the container can reach it. Use an isolated runner. This path has not been run yet,
+because the verified runs used macOS with Colima.
+
+### Review a failure
+
+When a test fails, each open browser session adds a screenshot, the page source,
+and the browser console log to that test's Allure result. The page source hides
+the CSRF token. Results are saved in the run's `reports/allure-results` directory.
+
+```bash
+./mvnw -N io.qameta.allure:allure-maven:3.2.0:report \
+  -Dallure.results.directory="$PWD/.local/api-ui.RUN/reports/allure-results" \
+  -Dallure.report.directory="$PWD/.local/allure-report"
+```
+
+Replace `RUN` with the suffix printed at the end of the run.
 
 `full` does not include this suite, so it can run on machines without Chrome. Call
 `ui` as a separate CI step.
@@ -55,7 +88,8 @@ screens, or accessibility beyond the link between a field and its error.
 
 | Run | Tests run | Failures | Errors | Skipped |
 | --- | ---: | ---: | ---: | ---: |
-| Browser suite (`ui`) | 12 | 0 | 0 | 0 |
+| Browser suite, local Chrome 159 | 12 | 0 | 0 | 0 |
+| Browser suite, Selenium container with Chrome 159 | 12 | 0 | 0 | 0 |
 
 The count includes each data row. The suite also passed 10 consecutive runs. The
 [planted-bug check](../evidence/phase5-ui-mutation-check.md) shows which tests fail
