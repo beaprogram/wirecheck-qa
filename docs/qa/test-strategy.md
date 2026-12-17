@@ -20,12 +20,12 @@ partial returns, and real customer or sanctions data.
 | Browser end-to-end | The [Selenium suite](ui-automation.md) exercises real sign-in sessions, controls, and navigation. It uses page objects and the existing `data-testid` attributes. | Role queues, wire entry, inline errors, audit timeline, XML, status filters, and pagination. |
 | Release | The [release checks](release-testing.md) run the shipped image with Compose, TestNG, and shell checks. | Complete journeys across three roles, payment message totals, the scheduled settlement file, startup and migration order, an upgrade with existing wires, and PAT. |
 | Performance | The [JMeter runs](performance.md) generate repeatable HTTP traffic. A database query then reconciles wires, audit events, and balances. | Creation and read load, repeated idempotency keys, errors, latency distribution, throughput, races on one account, and exactly-once effects. |
-| Manual and exploratory | The Compose UI, Swagger UI, and curl support early functional checks. The planned Postman collection adds a repeatable session and Newman run. | Visible error wording, edge sequences, keyboard navigation, unexpected state combinations, and targeted defect retests. |
+| Manual and exploratory | The Compose UI, Swagger UI, and curl support early functional checks. The [Postman collection](ci-cd.md#postman-collection) is a repeatable session that Newman also runs. | Visible error wording, edge sequences, keyboard navigation, unexpected state combinations, and targeted defect retests. |
 
 Use hosted GitHub Actions to verify changes and retain reports. Use Jenkins
 for the scheduled regression run. Publish machine-readable results where
-available and link the evidence from the release record. Workflow
-suites are scheduled in the [release plan](test-plan.md).
+available and link the evidence from the release record. The
+[CI and deployment guide](ci-cd.md) describes both pipelines.
 
 ## Test types and gates
 
@@ -33,7 +33,7 @@ suites are scheduled in the [release plan](test-plan.md).
 | --- | --- | --- |
 | Smoke and build verification | After a clean build and app startup, before regression. | Health is `UP`, an authorized role can complete the smoke wire, the audit is available, and any generated files are accessible. Abort the wider run if a smoke check fails. |
 | Sprint testing | During a change to a rule, endpoint, UI action, or migration. | Run the changed requirement's cases and adjacent failure paths. Add or update traceability and retest any linked defect. |
-| Regression | Before release and in the scheduled nightly run once configured. | All required cases for the revision pass with their environment and dataset identified. |
+| Regression | For each pull request, before release, and in the nightly Jenkins run. | All required cases for the revision pass with their environment and dataset identified. |
 | Integration | On each service change and before packaging. | A clean PostgreSQL container applies current migrations and the Maven suite passes. |
 | End-to-end | After build verification in an isolated Compose stack. | Exercise separate maker, checker, and compliance sessions, release and settle a wire, and prove a return restores the balance once. |
 | Deployment order | Before cutting a release that changes migration or startup behaviour. | Verify an empty database, each behaviour-changing migration checkpoint, and a data-preserving upgrade from the previous release when such a baseline exists. |

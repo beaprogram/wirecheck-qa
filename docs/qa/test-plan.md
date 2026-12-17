@@ -22,7 +22,7 @@ deployment. The service uses synthetic Maritime Harbour Bank data.
 | 5 | Run the [Selenium browser suite](ui-automation.md) in headless Chrome. | Verify role flows, forms, queues, XML, and pagination in a real browser. See the [planted-bug evidence](../evidence/phase5-ui-mutation-check.md). |
 | 6 | Run the [release checks](release-testing.md) against the shipped image: end-to-end journeys, the [nightly settlement file](../domain/settlement-file.md), deployment order, upgrade, and PAT. | Balances reconcile, migrations apply in order, and PAT identifies the revision. See the [planted-bug evidence](../evidence/phase6-release-mutation-check.md). |
 | 7 | Performance. Run the [JMeter workload](performance.md) against a dedicated Compose instance. | Save measured output and pass post-load wire and balance reconciliation. See the [planted-fault evidence](../evidence/phase7-performance-check.md). |
-| 8 | CI/CD. Add GitHub Actions, a Jenkinsfile, a Postman collection run by Newman, Allure reports on GitHub Pages, and a gitleaks scan. Deploy `main` from GitHub Actions to a [hosted environment](#hosted-deployment), then run PAT against its URL. | Retain actual CI evidence for each pipeline. A deployment passes only when PAT passes against the hosted revision. |
+| 8 | CI/CD. Run every suite in [GitHub Actions and Jenkins](ci-cd.md), with a Postman collection run by Newman, Allure reports on GitHub Pages, and a gitleaks scan. Deploy `main` from GitHub Actions to a [hosted environment](#hosted-deployment), then run PAT against its URL. | Retain actual CI evidence for each pipeline. A deployment passes only when PAT passes against the hosted revision. See the [pipeline evidence](../evidence/phase8-ci-check.md). |
 | 9 | Close-out. Run one [exploratory session](#exploratory-session). Complete the defect records, traceability matrix, test summary report, and README. | Triage every finding from the session. Verify links, results, and reproducibility. Publish only measured evidence with the release. |
 
 ## Hosted deployment
@@ -33,7 +33,7 @@ against the hosted URL as a gate.
 
 A free instance can take time to start. The workflow waits for the health check to report `UP` and
 the expected revision before PAT starts. Assertions are never retried, so a check that fails once fails the gate.
-The README will list the free tier limits that affect the deployment.
+The [deployment guide](ci-cd.md#hosted-demo) has the setup steps and the free tier limits.
 
 ## Exploratory session
 
@@ -98,6 +98,6 @@ Tests run: 66, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
-The release still needs PAT against the hosted deployment.
+The release still needs PAT against the hosted deployment, which waits for the [Render setup](ci-cd.md#set-up-render).
 That revision is tagged `v0.5.0`. The [upgrade check](release-testing.md#run-the-release-checks)
 starts from the latest tag.

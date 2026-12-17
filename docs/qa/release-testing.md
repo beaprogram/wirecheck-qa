@@ -132,7 +132,7 @@ WIRECHECK_REVISION=$(git rev-parse --short HEAD) docker compose up -d --build
 
 - Every tag so far uses V1 and V2. The upgrade shows that the
   new app works with existing data, but it has no new migration to apply.
-- PAT has run only against local containers. The hosted deployment is planned for Phase 8.
+- PAT has run only against local containers. The [hosted run](ci-cd.md#hosted-demo) waits for the Render setup.
 - The upgrade stops the app before the new version starts. Running two versions side by
   side is not tested.
 

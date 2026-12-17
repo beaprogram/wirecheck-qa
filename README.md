@@ -1,5 +1,7 @@
 # WireCheck
 
+[![CI](https://github.com/beaprogram/wirecheck-qa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/beaprogram/wirecheck-qa/actions/workflows/ci.yml)
+
 WireCheck is a wire-transfer simulator for Maritime Harbour Bank, a fictional Canadian bank. **All accounts, payments, credentials, and screening data are synthetic.** The service submits, screens, approves, releases, settles, and returns demo wires through a versioned API and a server-rendered UI.
 
 ## Run locally
@@ -72,6 +74,20 @@ The [browser suite](docs/qa/ui-automation.md) runs the operator pages in headles
 The runner provisions its own disposable app and PostgreSQL database.
 The [release checks](docs/qa/release-testing.md) test the Docker image itself, including startup order, an upgrade, and post-application tests.
 The [performance runs](docs/qa/performance.md) load that image with JMeter and then reconcile every balance.
+The [Postman collection](docs/qa/ci-cd.md#postman-collection) covers the main API flow by hand or with Newman.
+
+## Continuous integration
+
+GitHub Actions runs every suite for each pull request, and Jenkins runs the full regression every night. From `main`,
+the workflow publishes the [Allure report](https://beaprogram.github.io/wirecheck-qa/) and the Docker image. It can also
+deploy that image to a hosted demo on Render and then run the post-application tests against it. See the
+[CI and deployment guide](docs/qa/ci-cd.md) for the jobs and the Render setup.
+
+The hosted demo uses the Render free tier:
+
+- The app sleeps after 15 idle minutes. The next visitor can wait about two minutes for it to start.
+- The 23:00 settlement job runs only while the app is awake, and its files are lost when the app restarts.
+- The free database expires after 30 days, so the demo data is rebuilt every month.
 
 ## Highlights
 
@@ -88,4 +104,4 @@ The [performance runs](docs/qa/performance.md) load that image with JMeter and t
 - A nightly job writes a fixed-width [settlement file](docs/domain/settlement-file.md) for each business date. The layout is a [COBOL copybook](wire-service/src/main/resources/copybook/WIRESETL.cpy).
 - The XML is modelled on ISO 20022 for teaching. The service uses its own message namespaces and schemas. It simulates a bank and operates without a real payment network.
 
-[Test plan](docs/qa/test-plan.md) · [Defect reports](docs/defect-reports/) · [Wire transfer domain brief](docs/domain/wire-transfers.md) · [Teaching message examples](docs/domain/messages.md) · [Settlement file](docs/domain/settlement-file.md) · [MIT license](LICENSE)
+[Test plan](docs/qa/test-plan.md) · [CI and deployment](docs/qa/ci-cd.md) · [Defect reports](docs/defect-reports/) · [Wire transfer domain brief](docs/domain/wire-transfers.md) · [Teaching message examples](docs/domain/messages.md) · [Settlement file](docs/domain/settlement-file.md) · [MIT license](LICENSE)

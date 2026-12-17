@@ -29,9 +29,9 @@ existing and planned checks, the table identifies the coverage already present.
 | SYS-02 REST contract, problems, reads and paging | WC-35, WC-36, WC-39 | [Postgres][postgres] account detail, problem codes, constraint violations, pagination, and schema generation | HTTP routes and response shapes verified |
 | SYS-03 Authentication and role-based controls | WC-16, WC-36, WC-38, WC-52, WC-53, WC-54 | [Postgres][postgres] DB-backed login, access tokens, Basic challenge, role access, and CSRF. [Browser][ui] covers each role's session. | None for release 1.0 |
 | SYS-04 Operator UI, queue, form errors, and timeline | WC-37, WC-38, WC-39 | [Postgres][postgres] server-rendered templates and authorization checks. [Browser][ui] covers forms, queues, timeline, and paging. | Other browsers, small screens, and a full accessibility review |
-| SYS-05 Build verification and release migration order | WC-40, WC-41, WC-42 | [Postgres][postgres] clean startup with Flyway head and actuator health. [MigrationOrder][order] checks each migration. The [release script][release] checks startup order, restart, and an upgrade from the latest tag. | Smoke-first workflow |
+| SYS-05 Build verification and release migration order | WC-40, WC-41, WC-42 | [Postgres][postgres] clean startup with Flyway head and actuator health. [MigrationOrder][order] checks each migration. The [release script][release] checks startup order, restart, and an upgrade from the latest tag. [Both pipelines](ci-cd.md) run the smoke group before the other suites. | None for release 1.0 |
 | SYS-06 Performance and post-run reconciliation | WC-44 | [Postgres][postgres] transactional correctness under focused race tests. [Performance][performance] has the JMeter workload, gates, measured results, and reconciliation. | None for release 1.0 |
-| SYS-07 Post-application testing | WC-43 | [PAT][pat] runs against the local image before and after an upgrade. | PAT against the hosted deployment in Phase 8 |
+| SYS-07 Post-application testing | WC-43 | [PAT][pat] runs against the local image before and after an upgrade. The [deployment job](ci-cd.md#hosted-demo) runs it against the hosted demo. | First hosted run, after the Render setup |
 
 ## Independent HTTP automation
 

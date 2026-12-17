@@ -35,8 +35,8 @@ tests in its Chrome, and removes it. It does not need Chrome on the host.
 | `browser.base.url` | `BASE_URL` | Address of the app as the browser sees it. The script sets it in remote mode. |
 
 On Linux, the script makes the app listen on all interfaces in remote mode so that
-the container can reach it. Use an isolated runner. This path has not been run yet,
-because the verified runs used macOS with Colima.
+the container can reach it. Use an isolated runner. [GitHub Actions](ci-cd.md#github-actions)
+runs this path on Ubuntu for every pull request.
 
 ### Review a failure
 
