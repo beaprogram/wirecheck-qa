@@ -35,7 +35,7 @@ class SettlementJob {
         this.directory = directory;
     }
 
-    /** Also writes the dates that earlier runs missed, so no settlement is left out of the files. */
+    /** Also writes the dates that earlier runs missed, so no settlement or return is left out of the files. */
     @Scheduled(cron = "${wirecheck.settlement.cron}", zone = "America/Halifax")
     synchronized void writeDueFiles() throws IOException {
         LocalDate closed = calendar.lastClosedDate(clock.instant());
@@ -55,14 +55,17 @@ class SettlementJob {
         if (Files.exists(file)) {
             return file;
         }
-        List<SettlementFile.Settlement> settlements =
-                store.settlements(calendar.cutoff(calendar.previousBusinessDay(date)), calendar.cutoff(date));
+        Instant from = calendar.cutoff(calendar.previousBusinessDay(date));
+        Instant to = calendar.cutoff(date);
+        // Both lists come from the audit events of the period, so the content does not depend on when the job runs.
+        List<SettlementFile.Movement> settlements = store.movements(WireStatus.SETTLED, from, to);
+        List<SettlementFile.Movement> returns = store.movements(WireStatus.RETURNED, from, to);
         Files.createDirectories(directory);
         // Readers never see a partial file because it gets its final name only when it is complete.
         Path partial = directory.resolve(file.getFileName() + ".partial");
-        Files.write(partial, SettlementFile.write(date, now, settlements));
+        Files.write(partial, SettlementFile.write(date, now, settlements, returns));
         Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE);
-        LOG.info("Wrote settlement file {} with {} details", file.getFileName(), settlements.size());
+        LOG.info("Wrote settlement file {} with {} details and {} returns", file.getFileName(), settlements.size(), returns.size());
         return file;
     }
 

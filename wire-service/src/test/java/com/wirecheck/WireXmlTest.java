@@ -14,13 +14,14 @@ class WireXmlTest {
     private final WireXml xml = new WireXml();
     private static final String MESSAGE = "M00000000";
     private static final String END_TO_END = "E00000000";
+    private static final String UETR = "00000000-0000-4000-8000-000000000001";
     private static final Instant NOW = Instant.parse("2026-12-15T12:00:00Z");
 
     @Test
     void writesAndValidatesEscapedTeachingXml() {
         String document = outbound("Fixture <creditor>");
         assertThat(document).contains("urn:wirecheck:teaching:pacs.008", "Fixture &lt;creditor&gt;",
-                "<MsgId>" + MESSAGE + "</MsgId>", "<EndToEndId>" + END_TO_END + "</EndToEndId>",
+                "<MsgId>" + MESSAGE + "</MsgId>", "<EndToEndId>" + END_TO_END + "</EndToEndId><UETR>" + UETR + "</UETR>",
                 "<IntrBkSttlmAmt Ccy=\"CAD\">50.00</IntrBkSttlmAmt>", "<IntrBkSttlmDt>2026-12-15</IntrBkSttlmDt>");
     }
 
@@ -68,7 +69,7 @@ class WireXmlTest {
                 new BigDecimal("50.00"), "CAD", "Synthetic");
         var account = new Account(accountId, "000", "00001", "00000001", "MHB Fixture", "CAD",
                 BigDecimal.ZERO, BigDecimal.ZERO, "ACTIVE");
-        return xml.creditTransfer(new Wire(UUID.randomUUID(), "", MESSAGE, END_TO_END, payment,
+        return xml.creditTransfer(new Wire(UUID.fromString(UETR), "", MESSAGE, END_TO_END, payment,
                 LocalDate.parse("2026-12-15"), WireStatus.APPROVED, null, false, false, "maker", null,
                 NOW, NOW, 2, null), account, NOW);
     }

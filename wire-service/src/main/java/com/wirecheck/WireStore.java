@@ -159,19 +159,19 @@ class WireStore {
                         rs.getObject("occurred_at", OffsetDateTime.class).toInstant())).list();
     }
 
-    /** Settled wires by the time they settled. The start is included and the end is not. */
-    List<SettlementFile.Settlement> settlements(Instant from, Instant to) {
+    /** Wires that settled or were returned in a period, whatever happened to them later. The end is not included. */
+    List<SettlementFile.Movement> movements(WireStatus status, Instant from, Instant to) {
         return jdbc.sql("""
                 SELECT w.*, a.institution AS debtor_institution, a.transit AS debtor_transit,
-                    a.account_number AS debtor_account, e.occurred_at AS settled_at
-                FROM wires w JOIN wire_events e ON e.wire_id = w.id AND e.to_status = 'SETTLED'
+                    a.account_number AS debtor_account, e.occurred_at, e.reason
+                FROM wires w JOIN wire_events e ON e.wire_id = w.id
                 JOIN accounts a ON a.id = w.debtor_account_id
-                WHERE w.status = 'SETTLED' AND e.occurred_at >= :from AND e.occurred_at < :to
+                WHERE e.to_status = :status AND e.occurred_at >= :from AND e.occurred_at < :to
                 ORDER BY e.occurred_at, w.message_id
-                """).param("from", timestamp(from)).param("to", timestamp(to))
-                .query((rs, i) -> new SettlementFile.Settlement(wire(rs, i), rs.getString("debtor_institution"),
+                """).param("status", status.name()).param("from", timestamp(from)).param("to", timestamp(to))
+                .query((rs, i) -> new SettlementFile.Movement(wire(rs, i), rs.getString("debtor_institution"),
                         rs.getString("debtor_transit"), rs.getString("debtor_account"),
-                        rs.getObject("settled_at", OffsetDateTime.class).toInstant())).list();
+                        rs.getObject("occurred_at", OffsetDateTime.class).toInstant(), rs.getString("reason"))).list();
     }
 
     Optional<Instant> firstSettlement() {

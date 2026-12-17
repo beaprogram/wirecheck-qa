@@ -4,6 +4,9 @@
   <xs:simpleType name="Reference">
     <xs:restriction base="xs:string"><xs:minLength value="1"/><xs:maxLength value="35"/></xs:restriction>
   </xs:simpleType>
+  <xs:simpleType name="UETR">
+    <xs:restriction base="xs:string"><xs:pattern value="[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}"/></xs:restriction>
+  </xs:simpleType>
   <xs:simpleType name="Currency">
     <xs:restriction base="xs:string"><xs:enumeration value="CAD"/><xs:enumeration value="USD"/></xs:restriction>
   </xs:simpleType>
@@ -40,6 +43,7 @@
         </xs:sequence></xs:complexType></xs:element>
         <xs:element name="CdtTrfTxInf"><xs:complexType><xs:sequence>
           <xs:element name="EndToEndId" type="wc:Reference"/>
+          <xs:element name="UETR" type="wc:UETR"/>
           <xs:element name="IntrBkSttlmAmt" type="wc:Amount"/>
           <xs:element name="IntrBkSttlmDt" type="xs:date"/>
           <xs:element name="Dbtr" type="wc:Party"/>

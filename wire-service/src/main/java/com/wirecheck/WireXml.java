@@ -46,6 +46,7 @@ final class WireXml {
             writer.writeEndElement();
             writer.writeStartElement("CdtTrfTxInf");
             field(writer, "EndToEndId", wire.endToEndId());
+            field(writer, "UETR", wire.uetr());
             writer.writeStartElement("IntrBkSttlmAmt");
             writer.writeAttribute("Ccy", payment.currency());
             writer.writeCharacters(payment.amount().toPlainString());

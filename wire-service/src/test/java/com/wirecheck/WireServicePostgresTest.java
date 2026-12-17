@@ -415,7 +415,7 @@ class WireServicePostgresTest {
     }
 
     @Test
-    void writesEachSettledWireOnceAndCatchesUpOnMissedNights(@TempDir Path directory) throws Exception {
+    void writesEachMovementOnceAndCatchesUpOnMissedNights(@TempDir Path directory) throws Exception {
         var job = new SettlementJob(store, calendar, clock, directory);
         UUID account = account("1000.00");
         // Friday before and after cutoff, then Monday, which is Labour Day, and Wednesday.
@@ -437,17 +437,24 @@ class WireServicePostgresTest {
         var written = files(directory);
         assertThat(written.get("WIRESETL.D20260904.dat")).contains(friday.messageId()).doesNotContain(late.messageId());
         assertThat(written.get("WIRESETL.D20260908.dat")).contains(late.messageId(), holiday.messageId()).doesNotContain(friday.messageId());
-        assertThat(written.get("WIRESETL.D20260909.dat")).doesNotContain(returned.messageId());
+        assertThat(written.get("WIRESETL.D20260909.dat").lines().map(line -> line.substring(0, 1))).containsExactly("H", "D", "R", "T");
+        assertThat(written.get("WIRESETL.D20260909.dat")).contains("D0000001" + returned.messageId(), "R0000002" + returned.endToEndId());
         var total = jdbc.queryForMap("""
                 SELECT count(*) AS wires, (sum(w.amount) * 100)::bigint AS cents FROM wires w JOIN wire_events e ON e.wire_id = w.id
-                WHERE w.status = 'SETTLED' AND e.to_status = 'SETTLED' AND e.occurred_at >= '2026-09-04T19:00:00Z' AND e.occurred_at < '2026-09-08T19:00:00Z'
+                WHERE e.to_status = 'SETTLED' AND e.occurred_at >= '2026-09-04T19:00:00Z' AND e.occurred_at < '2026-09-08T19:00:00Z'
                 """);
         assertThat(written.get("WIRESETL.D20260908.dat").lines().toList().getLast().stripTrailing())
-                .isEqualTo("T%07d%015d".formatted(total.get("wires"), total.get("cents"))).isEqualTo("T0000002000000000005000");
+                .isEqualTo("T%07d0000000%015d".formatted(total.get("wires"), total.get("cents"))).isEqualTo("T00000020000000000000000005000");
 
         inbound("pacs004", WireXmlTest.returnMessage(friday.messageId(), friday.endToEndId(), "10.00", "CAD")).andExpect(status().isOk());
         job.writeDueFiles();
         assertThat(files(directory)).as("A later run or return never changes a written file").isEqualTo(written);
+
+        // That return is a movement of the next open business date, so the next file has it without a detail.
+        clock.set(Instant.parse("2026-09-11T02:00:00Z"));
+        job.writeDueFiles();
+        assertThat(files(directory).get("WIRESETL.D20260910.dat").lines().map(line -> line.substring(0, 1))).containsExactly("H", "R", "T");
+        assertThat(files(directory).get("WIRESETL.D20260910.dat")).contains("R0000001" + friday.endToEndId());
     }
 
     @Test

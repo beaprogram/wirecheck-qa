@@ -20,30 +20,48 @@ final class SettlementFile {
 
     private SettlementFile() {}
 
-    static byte[] write(LocalDate businessDate, Instant createdAt, List<Settlement> settlements) {
+    static byte[] write(LocalDate businessDate, Instant createdAt, List<Movement> settlements, List<Movement> returns) {
         var file = new StringBuilder();
         file.append('H').append(text(FILE_ID, 8)).append(DATE.format(businessDate)).append(TIMESTAMP.format(createdAt))
-                .append(text("", 319)).append('\n');
+                .append(text("", 369)).append('\n');
         long hashTotal = 0;
-        for (int index = 0; index < settlements.size(); index++) {
-            Settlement settlement = settlements.get(index);
+        long sequence = 0;
+        for (Movement settlement : settlements) {
             Wire wire = settlement.wire();
             WireRequest payment = wire.payment();
             boolean domestic = payment.creditorBic() == null;
             long cents = cents(payment.amount());
             hashTotal = Math.addExact(hashTotal, cents);
-            file.append('D').append(number(index + 1L, 7))
+            file.append('D').append(number(++sequence, 7))
                     .append(text(wire.messageId(), 35)).append(text(wire.endToEndId(), 35))
+                    .append(text(wire.uetr(), 36))
                     .append(text(settlement.debtorInstitution(), 3)).append(text(settlement.debtorTransit(), 5))
                     .append(text(settlement.debtorAccount(), 34)).append(text(payment.creditorName(), 140))
                     .append(text(domestic ? payment.creditorInstitution() + payment.creditorTransit() : payment.creditorBic(), 11))
                     .append(text(payment.creditorIban() == null ? payment.creditorAccount() : payment.creditorIban(), 34))
                     .append(text(payment.currency(), 3)).append(number(cents, 13))
-                    .append(DATE.format(wire.valueDate())).append(TIMESTAMP.format(settlement.settledAt()))
-                    .append(text("", 7)).append('\n');
+                    .append(DATE.format(wire.valueDate())).append(TIMESTAMP.format(settlement.at()))
+                    .append(text("", 21)).append('\n');
         }
-        file.append('T').append(number(settlements.size(), 7)).append(number(hashTotal, 15)).append(text("", 327)).append('\n');
+        for (Movement returned : returns) {
+            Wire wire = returned.wire();
+            long cents = cents(wire.payment().amount());
+            hashTotal = Math.addExact(hashTotal, cents);
+            file.append('R').append(number(++sequence, 7))
+                    .append(text(wire.endToEndId(), 35)).append(text(wire.uetr(), 36))
+                    .append(text(returned.debtorInstitution(), 3)).append(text(returned.debtorTransit(), 5))
+                    .append(text(returned.debtorAccount(), 34)).append(text(wire.payment().currency(), 3))
+                    .append(number(cents, 13)).append(text(reasonCode(returned.auditReason()), 35))
+                    .append(TIMESTAMP.format(returned.at())).append(text("", 214)).append('\n');
+        }
+        file.append('T').append(number(settlements.size(), 7)).append(number(returns.size(), 7))
+                .append(number(hashTotal, 15)).append(text("", 370)).append('\n');
         return file.toString().getBytes(StandardCharsets.US_ASCII);
+    }
+
+    /** The audit entry holds the event code and then the reason from the return message. */
+    private static String reasonCode(String auditReason) {
+        return auditReason.substring(auditReason.indexOf(" | ") + 3);
     }
 
     private static long cents(BigDecimal amount) {
@@ -68,5 +86,7 @@ final class SettlementFile {
         return ascii + " ".repeat(width - ascii.length());
     }
 
-    record Settlement(Wire wire, String debtorInstitution, String debtorTransit, String debtorAccount, Instant settledAt) {}
+    /** One settlement or one return, with the time and reason of its audit event. */
+    record Movement(Wire wire, String debtorInstitution, String debtorTransit, String debtorAccount, Instant at,
+                    String auditReason) {}
 }
