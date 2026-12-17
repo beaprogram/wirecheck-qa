@@ -313,9 +313,6 @@ public class WireApiTest {
     }
 
     private void balances(String id, String available, String reserved) {
-        Response response = api.account(id);
-        response.then().spec(json(200, "account")).body("id", equalTo(id));
-        assertEquals(new BigDecimal(response.jsonPath().getString("availableBalance")).compareTo(new BigDecimal(available)), 0);
-        assertEquals(new BigDecimal(response.jsonPath().getString("reservedBalance")).compareTo(new BigDecimal(reserved)), 0);
+        fixtures.assertBalances(id, available, reserved);
     }
 }

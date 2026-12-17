@@ -5,7 +5,7 @@ umask 077
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 groups=${1:-api}
-case "$groups" in api|smoke|regression) ;; *) printf '%s\n' 'Choose api, smoke, or regression.' >&2; exit 2 ;; esac
+case "$groups" in api|smoke|regression|bdd|full) ;; *) printf '%s\n' 'Choose api, smoke, regression, bdd, or full.' >&2; exit 2 ;; esac
 mkdir -p .local
 run=$(mktemp -d "$PWD/.local/api-$groups.XXXXXXXX")
 container=wirecheck-qa-${run##*.}
@@ -57,4 +57,6 @@ for ((i=0; i<45; i++)); do
 done
 if [[ ! "$port" =~ ^[0-9]+$ ]]; then tail -35 "$run/app.log"; exit 1; fi
 export BASE_URL="http://127.0.0.1:$port"
-./mvnw -B -pl qa-automation -Papi-tests "-Dgroups=$groups"     "-Dwirecheck.api.reports=$run/reports" test | tee "$run/maven.log"
+select=(-Papi-tests "-Dgroups=$groups")
+case "$groups" in bdd|full) select=("-P$groups-tests") ;; esac
+./mvnw -B -pl qa-automation "${select[@]}" "-Dwirecheck.api.reports=$run/reports" test | tee "$run/maven.log"

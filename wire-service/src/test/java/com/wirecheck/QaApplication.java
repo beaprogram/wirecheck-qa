@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -140,6 +141,17 @@ public class QaApplication {
             clock.instant.set(null);
         }
 
+        @PostMapping("/qa-fixtures/watchlist")
+        @ResponseStatus(HttpStatus.NO_CONTENT)
+        public void watch(@RequestHeader("X-WireCheck-QA-Key") String token, @RequestBody WatchlistSetup setup) {
+            authenticate(token);
+            if (setup.name() == null || setup.name().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A synthetic name is required.");
+            }
+            jdbc.update("INSERT INTO sanctions_watchlist (normalized_name) VALUES (?) ON CONFLICT DO NOTHING",
+                    setup.name().strip().toLowerCase(Locale.ROOT));
+        }
+
         private void authenticate(String token) {
             if (!MessageDigest.isEqual(key, token.getBytes(StandardCharsets.UTF_8))) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Fixture key rejected.");
@@ -160,4 +172,5 @@ public class QaApplication {
     record AccountSetup(String currency, String status, BigDecimal balance) {}
     record AccountFixture(UUID id) {}
     record ClockSetup(Instant instant) {}
+    record WatchlistSetup(String name) {}
 }

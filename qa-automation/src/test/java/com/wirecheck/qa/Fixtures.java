@@ -13,6 +13,8 @@ import java.util.UUID;
 
 import static com.wirecheck.qa.ApiEnvironment.Role.MAKER;
 import static com.wirecheck.qa.ApiClient.json;
+import static org.hamcrest.Matchers.equalTo;
+import static org.testng.Assert.assertEquals;
 
 final class Fixtures {
     private final ApiClient api;
@@ -46,6 +48,21 @@ final class Fixtures {
 
     void resetClock() {
         api.fixture().delete("/qa-fixtures/clock").then().statusCode(204);
+    }
+
+    void watch(String name) {
+        api.fixture().contentType(ContentType.JSON)
+                .body(Map.of("name", name), ObjectMapperType.JACKSON_2)
+                .post("/qa-fixtures/watchlist").then().statusCode(204);
+    }
+
+    void assertBalances(String id, String available, String reserved) {
+        Response response = api.account(id);
+        response.then().spec(json(200, "account")).body("id", equalTo(id));
+        assertEquals(new BigDecimal(response.jsonPath().getString("availableBalance")).compareTo(new BigDecimal(available)), 0,
+                "Available balance is " + response.jsonPath().getString("availableBalance") + ", expected " + available);
+        assertEquals(new BigDecimal(response.jsonPath().getString("reservedBalance")).compareTo(new BigDecimal(reserved)), 0,
+                "Reserved balance is " + response.jsonPath().getString("reservedBalance") + ", expected " + reserved);
     }
 
     static String key() {
