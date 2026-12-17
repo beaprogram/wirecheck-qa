@@ -67,6 +67,7 @@ Replace `RUN` with the suffix printed at the end of the run.
 | `explainsAnActionThatIsNoLongerAvailable` | BR-10, SYS-01, WC-33 | Message shown when another user has already changed the wire |
 | `letsOnlyTheMakerConfirmASuspectedDuplicate` | BR-07, WC-20 | Duplicate flag, blocked checker actions, and maker confirmation |
 | `decidesAHoldFromTheComplianceQueue` | BR-08, WC-22, WC-23, WC-24 | Hold queue, review reason, clearance, and rejection |
+| `carriesAReleasedWireIntoTheNightlySettlementFile` | BR-12, BR-09, WC-50 | API entry, browser release, settlement, and the parsed file compared with the message and balance |
 | `keepsTheStatusFilterWhilePaging` | SYS-02, SYS-04, WC-39 | Filtered rows, next and previous pages, and no repeated wires |
 
 The suite covers desktop Chrome only. It does not check other browsers, small
@@ -88,10 +89,10 @@ screens, or accessibility beyond the link between a field and its error.
 
 | Run | Tests run | Failures | Errors | Skipped |
 | --- | ---: | ---: | ---: | ---: |
-| Browser suite, local Chrome 159 | 12 | 0 | 0 | 0 |
-| Browser suite, Selenium container with Chrome 159 | 12 | 0 | 0 | 0 |
+| Browser suite, local Chrome 159 | 13 | 0 | 0 | 0 |
+| Browser suite, Selenium container with Chrome 159 | 13 | 0 | 0 | 0 |
 
-The count includes each data row. The suite also passed 10 consecutive runs. The
+The count includes each data row. The Phase 5 version of the suite, with 12 tests, also passed 10 consecutive runs. The
 [planted-bug check](../evidence/phase5-ui-mutation-check.md) shows which tests fail
 when the pages break.
 

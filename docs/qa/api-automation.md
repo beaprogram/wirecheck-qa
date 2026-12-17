@@ -58,11 +58,18 @@ PAT will select its own checks.
   version or an already-advanced state. The test checks HTTP 409 and a single
   reservation and approval event.
 
+- [SettlementFileTest](../../qa-automation/src/test/java/com/wirecheck/qa/SettlementFileTest.java)
+  generates the [nightly settlement file](../domain/settlement-file.md) on demand. The
+  [Copybook](../../qa-automation/src/test/java/com/wirecheck/qa/utils/Copybook.java) parser takes every field
+  position from `WIRESETL.cpy`. The service writes the file with its own widths, so a
+  position that is wrong on either side fails the comparison. These tests also read the database, using the
+  `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` settings.
+
 ## Fixture boundary
 
 The [QA bootstrap](../../wire-service/src/test/java/com/wirecheck/QaApplication.java)
 exists under `src/test`. It needs the `qa` profile and a per-run key. It
-provides synthetic account setup, watchlist entries, a mutable clock, and a dual-role test
+provides synthetic account setup, watchlist entries, a mutable clock, settlement files on demand, and a dual-role test
 identity for the HTTP self-approval assertion. Keep those capabilities out
 of deployable artifacts. A controllable clock could alter value dates or
 duplicate windows, and synthetic fixture creation could modify real balances.
@@ -75,9 +82,9 @@ and that the bootstrap compiles only to the test classes.
 | Run | Tests run | Failures | Errors | Skipped |
 | --- | ---: | ---: | ---: | ---: |
 | TestNG smoke | 3 | 0 | 0 | 0 |
-| TestNG API | 32 | 0 | 0 | 0 |
-| TestNG regression | 32 | 0 | 0 | 0 |
-| Service Maven verify | 68 | 0 | 0 | 0 |
+| TestNG API | 36 | 0 | 0 | 0 |
+| TestNG regression | 36 | 0 | 0 | 0 |
+| Service Maven verify | 76 | 0 | 0 | 0 |
 
 Smoke is a subset of the API suite. API and regression currently run the
 same cases under different group selections.

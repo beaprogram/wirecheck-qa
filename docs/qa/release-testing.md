@@ -2,7 +2,7 @@
 
 These checks run against the Docker image that would ship, with its seeded
 synthetic data and no QA fixture routes. They cover complete wire journeys,
-settlement files, deployment order, an upgrade, and post-application testing (PAT).
+payment messages, the scheduled settlement file, deployment order, an upgrade, and post-application testing (PAT).
 
 ## Run the release checks
 
@@ -19,12 +19,13 @@ instead of Chrome on the host.
 
 The script builds the current image and a baseline image, then runs the checks in its
 own Compose project with random ports. It removes the containers and database at
-the end. Logs, reports, message files, and upgrade snapshots stay in
+the end. Logs, reports, payment messages, settlement files, and upgrade snapshots stay in
 `.local/release.RUN`. The `wirecheck-release` images stay in Docker so that the next
 run builds faster.
 
-`BASELINE` selects the revision to upgrade from. The default is `110d46e`, the
-Phase 2 service baseline:
+The upgrade starts from the latest `v*` tag before the current commit, so a tagged release
+is tested against the release before it. Fetch the tags first in a new clone. Set `BASELINE` to a
+tag or commit to use a different starting point:
 
 ```bash
 BASELINE=110d46e ./scripts/run-release-tests.sh
@@ -43,10 +44,11 @@ The script stops at the first failed step.
 | 2 | An empty database receives every migration in version order, and the app reports healthy. | WC-41 |
 | 3 | The end-to-end and PAT suites pass. | WC-26 to WC-29, WC-43 |
 | 4 | A restart applies no migration again. | WC-41 |
-| 5 | The baseline image starts on a new database and creates released, pending, held, and approved wires. | WC-42 |
+| 5 | The baseline image starts on a new database and creates released, pending, held, approved, and settled wires. | WC-42 |
 | 6 | The current image starts on that database. The wires, audit events, message file, and balance are unchanged. | WC-42 |
 | 7 | Applied migrations are unchanged, and the number of new migrations is recorded. | WC-42 |
 | 8 | Wires created before the upgrade can be approved and released, and PAT passes again. | WC-42, WC-43 |
+| 9 | The scheduled job writes the [settlement files](../domain/settlement-file.md) in the shipped image. Later runs and a restart do not change them. The settled wire is in exactly one file. | WC-49, WC-50 |
 
 [MigrationOrderTest](../../wire-service/src/test/java/com/wirecheck/MigrationOrderTest.java)
 runs with `./mvnw -B clean verify`. It stops after V1 to check the empty schema and the
@@ -61,22 +63,30 @@ has two tests in the `e2e` group.
 | Test | What it checks |
 | --- | --- |
 | `wireMovesFromEntryToReturnAcrossThreeRoles` | The maker enters a 12,500.00 CAD wire in the browser. The checker approves and releases it in a second session. Compliance settles it and returns it through the API, then sees the result in a third session. Balances are checked at each step, and sending the return twice credits the account once. |
-| `settlementFilesReconcileWithAccountMovements` | Four released wires each produce a message file. The file totals per currency match the account debits. One wire is then rejected and one returned, and only the two settled wires stay debited. |
+| `pacs008MessagesReconcileWithAccountMovements` | Four released wires each produce a message file. The file totals per currency match the account debits. One wire is then rejected and one returned, and only the two settled wires stay debited. |
 
 WireCheck has no page for settlement or returns, so compliance sends those messages
 through the API.
 
-## Settlement files
+## Payment messages
 
-WireCheck creates one `pacs.008` message for each released wire. It has no
-combined settlement file for a day or batch. The settlement check therefore saves the
-message for each wire and reconciles them as a set. For each file, it checks:
+WireCheck creates one `pacs.008` message for each released wire. The end-to-end suite saves
+the messages for four wires and reconciles them as a set. For each message, it checks:
 
-- The [teaching schema](../domain/messages.md) and a message ID that no other file uses.
+- The [teaching schema](../domain/messages.md) and a message ID that no other message uses.
 - The message ID, end-to-end ID, value date, currency, amount, and creditor name against the API.
 - The total per currency against the change in the account balance.
 
-The files are saved in `.local/release.RUN/e2e/settlement-files`.
+The messages are saved in `.local/release.RUN/e2e/pacs008-messages`.
+
+## Settlement file in the shipped image
+
+The image has no test clock, and a business date closes only at its 16:00 cutoff. The script
+therefore changes one wire in its own database so that it settled seven days earlier. It then
+runs the job every five seconds. The settlement files are saved in `.local/release.RUN/settlement-files`.
+
+The journey from API entry through browser release and settlement to a parsed file needs the test
+clock, so it runs in the [browser suite](ui-automation.md).
 
 ## Post-application testing
 
@@ -120,9 +130,7 @@ WIRECHECK_REVISION=$(git rev-parse --short HEAD) docker compose up -d --build
 
 ## Limits
 
-- The repository has no release tag. The upgrade starts from a chosen commit, so WC-42
-  still needs a run against the first tagged release.
-- The baseline and the current revision both use V1 and V2. The upgrade shows that the
+- `v0.5.0` and `v0.6.0` both use V1 and V2. The upgrade shows that the
   new app works with existing data, but it has no new migration to apply.
 - PAT has run only against local containers. No deployed demo exists yet.
 - The upgrade stops the app before the new version starts. Running two versions side by
@@ -130,12 +138,12 @@ WIRECHECK_REVISION=$(git rev-parse --short HEAD) docker compose up -d --build
 
 ## Verified baseline
 
-Both runs used the image built from `9325aec` and upgraded from `110d46e`.
+Both runs used the image built from `f52aae1` and upgraded from `v0.5.0`.
 
-| Run | End to end | PAT | PAT after the upgrade | Deployment steps |
-| --- | --- | --- | --- | --- |
-| Local Chrome 159 | 2 of 2 passed | 7 of 7 passed | 7 of 7 passed | All passed |
-| Selenium container with Chrome 159 | 2 of 2 passed | 7 of 7 passed | 7 of 7 passed | All passed |
+| Run | End to end | PAT | PAT after the upgrade | Settlement job | Deployment steps |
+| --- | --- | --- | --- | --- | --- |
+| Local Chrome 159 | 2 of 2 passed | 7 of 7 passed | 7 of 7 passed | 1 of 1 passed | All passed |
+| Selenium container with Chrome 159 | 2 of 2 passed | 7 of 7 passed | 7 of 7 passed | 1 of 1 passed | All passed |
 
 The PAT count includes one row for each role. The [planted-change check](../evidence/phase6-release-mutation-check.md)
 shows which step fails when the image, a migration, or a message file is wrong.

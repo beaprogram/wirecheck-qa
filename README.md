@@ -70,6 +70,7 @@ The [release checks](docs/qa/release-testing.md) test the Docker image itself, i
 - The same maker and normalized request receive the same wire on key replay. A different body on an existing key returns a conflict. The duplicate check covers the same debtor, destination, amount, and currency in the preceding 24 hours. Changing the wire purpose leaves that duplicate key unchanged.
 - Screening runs at intake, before checker approval, and before release. Compliance clearance resumes normal processing. A checker must still approve a large wire and release approved wires. The duplicate flag has its own confirmation, independent of screening.
 - WireCheck supports CAD and USD accounts with same-currency wires. The simulated operating calendar uses federal holidays and MHB's observed dates for 2026 and 2027. The clock applies the 16:00 Halifax cutoff using local time.
+- A nightly job writes a fixed-width [settlement file](docs/domain/settlement-file.md) for each business date. The layout is a [COBOL copybook](wire-service/src/main/resources/copybook/WIRESETL.cpy).
 - The XML is modelled on ISO 20022 for teaching. The service uses its own message namespaces and schemas. It simulates a bank and operates without a real payment network.
 
-[Test plan](docs/qa/test-plan.md) · [Defect reports](docs/defect-reports/) · [Wire transfer domain brief](docs/domain/wire-transfers.md) · [Teaching message examples](docs/domain/messages.md) · [MIT license](LICENSE)
+[Test plan](docs/qa/test-plan.md) · [Defect reports](docs/defect-reports/) · [Wire transfer domain brief](docs/domain/wire-transfers.md) · [Teaching message examples](docs/domain/messages.md) · [Settlement file](docs/domain/settlement-file.md) · [MIT license](LICENSE)

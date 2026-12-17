@@ -38,6 +38,7 @@ instructions](../../README.md#run-locally) to start it.
 | `BASE_URL` | External suite setting. Use the app origin with the scheme and port, for example `http://127.0.0.1:8096`. Append `/api/v1` in the API client and use browser routes for the UI. |
 | `WIRECHECK_MAKER_USERNAME` and `WIRECHECK_MAKER_PASSWORD`, with corresponding checker and compliance pairs | External suite credential inputs. Use local demo fixtures for local runs and secret settings for unattended runs. |
 | `WIRECHECK_REVISION` | Optional Compose build input. The image reports it at `/actuator/info`, and PAT compares it with `pat.revision`. |
+| `WIRECHECK_SETTLEMENT_CRON`, `WIRECHECK_SETTLEMENT_DIRECTORY` | Optional schedule and location for the [settlement file](../domain/settlement-file.md#when-files-are-written). |
 | `WIRECHECK_QA_KEY` | Key for the QA fixture routes. The API, BDD, and browser suites need it. The end-to-end and PAT suites do not use it. |
 
 Before a run, check the target revision, `/actuator/health`, authentication,

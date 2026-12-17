@@ -35,6 +35,29 @@ A V3 migration that adds an optional column passed every step. The upgrade repor
 one new migration and kept the existing records. This covers the pending migration that
 the current revisions do not have.
 
+## Settlement file faults
+
+These faults were planted in copies of the code committed as `f52aae1`. Each copy ran the service
+tests, the API suite, and the browser suite with local Chrome.
+
+| Fault | Service, 76 tests | API, 36 tests | Browser, 13 tests |
+| --- | ---: | ---: | ---: |
+| None | 0 failed | 0 failed | 0 failed |
+| 7. The hash total is added in a 32-bit integer | 1 failed | 1 failed | 0 failed |
+| 8. The writer makes the creditor name one character short and the filler one longer | 1 failed | 3 failed | 1 failed |
+| 9. The copybook has the same one-character error, and the writer is correct | 0 failed | 3 failed | 1 failed |
+
+| Fault | Example failure | Message |
+| --- | --- | --- |
+| 7 | `keepsTheHashTotalExactBeyondA32BitNumberOfCents` | Hash total is 2050327.04, expected 45000000.00. |
+| 8 | `carriesAReleasedWireIntoTheNightlySettlementFile` | DTL-SETTLED-AT at position 330 has an invalid value: [0260914150000 ] |
+| 9 | `carriesAReleasedWireIntoTheNightlySettlementFile` | DTL-CREDITOR-ROUTING at position 260 has an invalid value: [ 00000002  ] |
+
+- The wrong total in fault 7 is a positive number that fits its field, so only the comparison finds it.
+  The browser journey has one small wire and cannot show this fault.
+- Faults 8 and 9 keep every record at 350 bytes, so a length check alone would pass.
+- The service tests do not read the copybook. The API and browser suites do, and they find fault 9.
+
 ## PAT with missing settings
 
 PAT ran without `pat.revision` and `pat.write`. Five checks passed, two were skipped, and

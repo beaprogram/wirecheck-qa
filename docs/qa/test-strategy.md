@@ -18,7 +18,7 @@ partial returns, and real customer or sanctions data.
 | HTTP API | The [REST Assured suite](api-automation.md) drives the running service, with TestNG groups for selective execution. Use JSON Schema and the teaching XSDs to verify response shape. | Endpoint contracts, authentication and role rules, idempotency headers, failures, concurrent approval, and original references in payment messages. |
 | Business scenarios | The [Cucumber scenarios](bdd-scenarios.md) describe business outcomes in Gherkin and reuse the HTTP client. | Approval, funds, retries and duplicates, screening, value dates, settlement, and returns. |
 | Browser end-to-end | The [Selenium suite](ui-automation.md) exercises real sign-in sessions, controls, and navigation. It uses page objects and the existing `data-testid` attributes. | Role queues, wire entry, inline errors, audit timeline, XML, status filters, and pagination. |
-| Release | The [release checks](release-testing.md) run the shipped image with Compose, TestNG, and shell checks. | Complete journeys across three roles, settlement file totals, startup and migration order, an upgrade with existing wires, and PAT. |
+| Release | The [release checks](release-testing.md) run the shipped image with Compose, TestNG, and shell checks. | Complete journeys across three roles, payment message totals, the scheduled settlement file, startup and migration order, an upgrade with existing wires, and PAT. |
 | Performance | The planned JMeter CLI run generates repeatable HTTP traffic. Follow it with independent balance and wire-count reconciliation. | Creation and read load, repeated idempotency keys, errors, latency distribution, throughput, and exactly-once effects. |
 | Manual and exploratory | The Compose UI, Swagger UI, and curl support early functional checks. The planned Postman collection adds a repeatable session and Newman run. | Visible error wording, edge sequences, keyboard navigation, unexpected state combinations, and targeted defect retests. |
 
@@ -57,6 +57,7 @@ been agreed and measured.
 
 | Risk | Primary control | Evidence |
 | --- | --- | --- |
+| A settlement file loses a wire or shifts a field | Copybook-driven parsing, control totals, and reconciliation | Parsed records compared with the database and `pacs.008` |
 | Simultaneous actions debit, reserve, or credit twice | Concurrent requests and state-version checks | HTTP outcomes, one winning transition, and before/after balances |
 | A cutoff or calendar error assigns the wrong value date | Injected clock and explicit Halifax local-time boundaries | Chosen instant, zone, expected value date, and applicable holiday |
 | A maker or checker bypasses approval or a hold | Role-separated sessions and invalid-transition assertions | Response code, resulting state, and unchanged balances |

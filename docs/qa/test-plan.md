@@ -6,7 +6,7 @@ Verify the wire lifecycle from submission through settlement and full return.
 Exercise domestic and international routing, fixed-precision amounts, account
 status and reservations, Halifax value dates, independent approval, duplicate
 and screening gates, concurrent state changes, ISO teaching messages, API
-errors, and browser role queues. The release evidence also covers build
+errors, the nightly settlement file, and browser role queues. The release evidence also covers build
 verification, regression, deployment order, performance, and PAT when a demo
 is deployed. The service uses synthetic Maritime Harbour Bank data.
 
@@ -20,12 +20,10 @@ is deployed. The service uses synthetic Maritime Harbour Bank data.
 | 3 | Run [HTTP automation](api-automation.md) with schemas, isolated fixtures, and smoke/regression/API groups. | Verify every API route, its negative cases, and the concurrency outcome. |
 | 4 | Run the [Cucumber business scenarios](bdd-scenarios.md) with shared HTTP steps. | Review Gherkin and save actual scenario and report results. See the [planted-bug evidence](../evidence/phase4-mutation-check.md). |
 | 5 | Run the [Selenium browser suite](ui-automation.md) in headless Chrome. | Verify role flows, forms, queues, XML, and pagination in a real browser. See the [planted-bug evidence](../evidence/phase5-ui-mutation-check.md). |
-| 6 | Run the [release checks](release-testing.md) against the shipped image: end-to-end journeys, settlement files, deployment order, upgrade, and PAT. | Balances reconcile, migrations apply in order, and PAT identifies the revision. See the [planted-bug evidence](../evidence/phase6-release-mutation-check.md). |
-| 7 | Run the JMeter workload against a dedicated Compose instance. | Save measured output and pass post-load wire and balance reconciliation. |
-| 8 | Add push/PR and scheduled pipelines that run the existing suites and release checks. | Retain actual CI evidence. |
-| 9 | Add the Postman collection, Newman run, and exploratory session template. | Retain collection evidence and the owner's completed exploratory note when available. |
-| 10 | Deploy only if hosting is approved. | Run PAT against the known revision or mark deployed evidence as out of scope for the local release. |
-| 11 | Verify release links, results, and reproducibility. | Publish only measured evidence with the release. |
+| 6 | Run the [release checks](release-testing.md) against the shipped image: end-to-end journeys, the [nightly settlement file](../domain/settlement-file.md), deployment order, upgrade, and PAT. | Balances reconcile, migrations apply in order, and PAT identifies the revision. See the [planted-bug evidence](../evidence/phase6-release-mutation-check.md). |
+| 7 | Performance. Run the JMeter workload against a dedicated Compose instance. | Save measured output and pass post-load wire and balance reconciliation. |
+| 8 | CI/CD. Add GitHub Actions, a Jenkinsfile, a Postman collection run by Newman, Allure reports on GitHub Pages, and a gitleaks scan. | Retain actual CI evidence for each pipeline. |
+| 9 | Close-out. Complete the defect records, traceability matrix, test summary report, and README. | Verify links, results, and reproducibility. Publish only measured evidence with the release. |
 
 ## Roles and environments
 
@@ -81,5 +79,5 @@ BUILD SUCCESS
 ```
 
 The release still needs measured load results and PAT against a deployed demo.
-The repository has no prior release tag, so the [upgrade check](release-testing.md#limits)
-starts from `110d46e`.
+That revision is tagged `v0.5.0`. The [upgrade check](release-testing.md#run-the-release-checks)
+starts from the latest tag.
