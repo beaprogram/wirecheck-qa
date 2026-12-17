@@ -157,9 +157,11 @@ The deployment and the reset are skipped until step 5 is done.
    gh secret set RENDER_DEPLOY_HOOK_URL
    ```
 
-5. Save the public address of the service, then start the workflow again:
+5. Create the GitHub environment that records the deployments. Save the public address of the service, then start the
+   workflow again:
 
    ```bash
+   gh api -X PUT repos/{owner}/{repo}/environments/render
    gh variable set RENDER_URL --body https://YOUR-SERVICE.onrender.com
    gh workflow run ci.yml --ref main
    ```
