@@ -33,9 +33,9 @@
         </table>
     </div>
     <nav class="pagination" aria-label="Wire pages">
-        <a th:if="${page > 0}" th:href="@{${listPath}(page=${page - 1},status=${queue ? null : status})}" data-testid="previous-page">Previous</a>
-        <span th:text="${'Page ' + (page + 1)}" data-testid="page-number">Page 1</span>
-        <a th:if="${hasNext}" th:href="@{${listPath}(page=${page + 1},status=${queue ? null : status})}" data-testid="next-page">Next</a>
+        <a th:if="${page > 0}" th:href="@{${listPath}(page=${page - 1L},status=${queue ? null : status})}" data-testid="previous-page">Previous</a>
+        <span th:text="${'Page ' + (page + 1L)}" data-testid="page-number">Page 1</span>
+        <a th:if="${hasNext}" th:href="@{${listPath}(page=${page + 1L},status=${queue ? null : status})}" data-testid="next-page">Next</a>
     </nav>
 </main>
 <footer th:replace="~{layout :: footer}"></footer>

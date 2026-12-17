@@ -133,7 +133,12 @@ public class WireE2eTest {
         Browser browser = signedIn(CHECKER);
         assertEquals(new WireListPage(browser).openQueue("approval-queue-link").heading(), "Approval queue");
         browser.open("/qa-fixtures/accounts");
-        assertTrue(browser.bodyText().contains("\"status\":404"), "QA fixture routes must not be deployed");
+        assertTrue(browser.bodyText().contains("The page does not exist."), "QA fixture routes must not be deployed");
+        // ET-01 found raw JSON and the Spring Boot whitelabel page here (WC-D-009). The 403 page needs the real error dispatch.
+        browser.open("/wires/new");
+        assertTrue(browser.bodyText().contains("Your role cannot open this page."), "A checker sees a readable 403 page");
+        browser.open("/wires?status=FOO");
+        assertTrue(browser.bodyText().contains("The address has a value this page cannot read."), "A bad filter shows a page");
     }
 
     /** Reads the files that the scheduled job wrote in the shipped image. The release script provides them. */

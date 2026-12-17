@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -143,6 +145,11 @@ class WirePages {
         return new ModelAndView("wire-error", Map.of("error", problem.getMessage()), problem.status());
     }
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ModelAndView parameterError() {
+        return PageErrors.page(HttpStatus.BAD_REQUEST);
+    }
+
     @org.springframework.web.bind.annotation.ExceptionHandler(DataIntegrityViolationException.class)
     ModelAndView constraintError(DataIntegrityViolationException exception) {
         return pageError(WireProblem.constraint(exception));
@@ -163,11 +170,12 @@ class WirePages {
         }
     }
 
+    /** Plain ASCII digits only. BigDecimal alone would also accept exponents, signs, and digits from other scripts. */
     private static BigDecimal amount(String value) {
-        try {
-            return new BigDecimal(value == null ? "" : value.strip());
-        } catch (NumberFormatException exception) {
-            throw WireProblem.invalid("INVALID_AMOUNT", "amount", "Enter the amount as a decimal number.");
+        String amount = value == null ? "" : value.strip();
+        if (!amount.matches("[0-9]{1,15}(\\.[0-9]{1,15})?")) {
+            throw WireProblem.invalid("INVALID_AMOUNT", "amount", "Enter the amount in digits, such as 1250.00.");
         }
+        return new BigDecimal(amount);
     }
 }

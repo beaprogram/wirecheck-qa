@@ -395,6 +395,31 @@ class WireServicePostgresTest {
                 Integer.class, onTime.id())).isZero();
     }
 
+    /** ET-01 findings WC-D-005, WC-D-008, and WC-D-009 in the operator pages. */
+    @Test
+    void acceptsOnlyPlainAmountsAndShowsReadablePageErrors() throws Exception {
+        UUID account = account("500.00");
+        for (String amount : List.of("1e2", "+5", ".5", "5.", "\u0661\u0660\u0660", "\uff15\uff10", "1 000")) {
+            http.perform(post("/wires").with(user("maker").roles("MAKER")).with(csrf())
+                            .param("debtorAccountId", account.toString()).param("amount", amount))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().string(containsString("Enter the amount in digits, such as 1250.00.")));
+        }
+        var browser = user("checker").roles("CHECKER");
+        http.perform(get("/wires").param("page", "2147483647").with(browser)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Page 2147483648")));
+        for (String parameter : List.of("status=FOO", "page=abc")) {
+            http.perform(get("/wires?" + parameter).accept(MediaType.TEXT_HTML).with(browser)).andExpect(status().isBadRequest())
+                    .andExpect(content().string(containsString("The address has a value this page cannot read.")));
+        }
+        http.perform(get("/no-such-page").accept(MediaType.TEXT_HTML).with(browser)).andExpect(status().isNotFound())
+                .andExpect(content().string(containsString("The page does not exist.")));
+        http.perform(get("/api/v1/no-such-resource").accept(MediaType.TEXT_HTML, MediaType.APPLICATION_JSON).with(browser))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.instance").value("/api/v1/no-such-resource"));
+        http.perform(get("/no-such-page").with(browser)).andExpect(status().isNotFound()).andExpect(jsonPath("$.status").value(404));
+    }
+
     @Test
     void acceptsATokenForFifteenMinutesWithoutAnotherPasswordCheck() throws Exception {
         String token = token("maker", PASSWORD);

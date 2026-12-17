@@ -87,7 +87,7 @@ public class WireUiTest implements IHookable {
         assertEquals(offered, links);
         for (String path : forbidden) {
             browser.open(path);
-            assertTrue(browser.bodyText().contains("status=403"), role + " must not open " + path);
+            assertTrue(browser.bodyText().contains("Your role cannot open this page."), role + " must not open " + path);
         }
     }
 
@@ -96,7 +96,7 @@ public class WireUiTest implements IHookable {
         String debtor = fixtures.account();
         Browser browser = signedIn(MAKER);
         var form = new NewWirePage(browser).open().domesticWire(debtor, "bad", "Fixture Browser Creditor").submitInvalid();
-        assertEquals(form.errorFor("wire-amount", "amount"), "Enter the amount as a decimal number.");
+        assertEquals(form.errorFor("wire-amount", "amount"), "Enter the amount in digits, such as 1250.00.");
         assertEquals(form.value("creditor-name"), "Fixture Browser Creditor");
         assertEquals(form.value("debtor-account"), debtor);
         fixtures.assertBalances(debtor, "30000.00", "0.00");
