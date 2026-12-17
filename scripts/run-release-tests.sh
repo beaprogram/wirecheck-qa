@@ -110,15 +110,21 @@ pending=$(submit upgrade-pending 11000.00 'Fixture Upgrade Pending' 7002)
 held=$(submit upgrade-held 60.00 'Fixture Screening Match' 7003)
 approved=$(submit upgrade-approved 80.00 'Fixture Upgrade Approved' 7004)
 settled=$(submit upgrade-settled 90.10 'Fixture Upgrade Settled' 7005)
-post checker "wires/$settled/release" >/dev/null
-# The image has no test clock. This settles the wire a week ago, so its business date is already closed.
+returned=$(submit upgrade-returned 70.20 'Fixture Upgrade Returned' 7006)
+for id in "$settled" "$returned"; do post checker "wires/$id/release" >/dev/null; done
+# The image has no test clock. This settles both wires a week ago and returns one, so their business date is already closed.
 stack exec -T db psql -q -v ON_ERROR_STOP=1 -U wirecheck -d wirecheck -c "WITH wire AS (
-    UPDATE wires SET status = 'SETTLED', version = version + 1 WHERE id = '$settled' RETURNING id)
+    UPDATE wires SET status = 'SETTLED', version = version + 1 WHERE id IN ('$settled', '$returned') RETURNING id)
     INSERT INTO wire_events (wire_id, from_status, to_status, actor, reason, occurred_at)
-    SELECT id, 'RELEASED', 'SETTLED', 'compliance', 'PACS002_SETTLED', now() - interval '7 days' FROM wire"
+    SELECT id, 'RELEASED', 'SETTLED', 'compliance', 'PACS002_SETTLED', now() - interval '7 days' FROM wire;
+  WITH wire AS (
+    UPDATE wires SET status = 'RETURNED', version = version + 1 WHERE id = '$returned' RETURNING id, debtor_account_id, amount),
+  credit AS (UPDATE accounts a SET available_balance = available_balance + wire.amount FROM wire WHERE a.id = wire.debtor_account_id)
+    INSERT INTO wire_events (wire_id, from_status, to_status, actor, reason, occurred_at)
+    SELECT id, 'SETTLED', 'RETURNED', 'compliance', 'PACS004_RETURNED | FIXTURE', now() - interval '7 days' FROM wire"
 snapshot() {
     get accounts/00000000-0000-4000-8000-000000000101 | jq -S .
-    for id in "$released" "$pending" "$held" "$approved" "$settled"; do get "wires/$id" | jq -S .; get "wires/$id/events" | jq -S .; done
+    for id in "$released" "$pending" "$held" "$approved" "$settled" "$returned"; do get "wires/$id" | jq -S .; get "wires/$id/events" | jq -S .; done
     get "wires/$released/pacs008"
 }
 snapshot > "$run/before-upgrade.txt"
@@ -126,7 +132,7 @@ export WIRECHECK_SETTLEMENT_CRON='*/5 * * * * *'
 start "$current"
 snapshot > "$run/after-upgrade.txt"
 diff "$run/before-upgrade.txt" "$run/after-upgrade.txt" > "$run/upgrade.diff" || fail "The upgrade changed existing records"
-pass "The upgrade keeps 5 wires, their audit events, the message file, and the balance"
+pass "The upgrade keeps 6 wires, their audit events, the message file, and the balance"
 history > "$run/migrations-after-upgrade.txt"
 head -n "$(wc -l < "$run/migrations-baseline.txt")" "$run/migrations-after-upgrade.txt" | cmp -s - "$run/migrations-baseline.txt" \
     || fail "The upgrade changed an applied migration"
@@ -151,4 +157,4 @@ sleep 7
 files settlement-files-later
 diff -r "$run/settlement-files" "$run/settlement-files-later" > "$run/settlement.diff" || fail "A later run changed a settlement file"
 pass "The scheduled job writes $(ls "$run/settlement-files" | wc -l | xargs) settlement files and never rewrites them"
-suite settlement-job settlement-job "-Dsettlement.files=$run/settlement-files" "-Dsettlement.wire=$settled" "$@"
+suite settlement-job settlement-job "-Dsettlement.files=$run/settlement-files" "-Dsettlement.wire=$settled" "-Dsettlement.returned=$returned" "$@"

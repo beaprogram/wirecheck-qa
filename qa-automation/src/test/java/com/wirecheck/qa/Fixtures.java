@@ -114,9 +114,13 @@ final class Fixtures {
     }
 
     static String returned(Response wire, String amount) {
+        return returned(wire, amount, "FIXTURE");
+    }
+
+    static String returned(Response wire, String amount, String reasonCode) {
         return "<Document xmlns=\"urn:wirecheck:teaching:pacs.004\"><PmtRtr>" + references(wire)
                 + "<RtrdIntrBkSttlmAmt Ccy=\"" + wire.path("currency") + "\">" + amount
-                + "</RtrdIntrBkSttlmAmt><ReturnReason>FIXTURE</ReturnReason></PmtRtr></Document>";
+                + "</RtrdIntrBkSttlmAmt><ReturnReason>" + reasonCode + "</ReturnReason></PmtRtr></Document>";
     }
 
     private static String references(Response wire) {

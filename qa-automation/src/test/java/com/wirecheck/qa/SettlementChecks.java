@@ -6,6 +6,8 @@ import io.restassured.path.xml.XmlPath;
 import io.restassured.response.Response;
 
 import java.math.BigDecimal;
+import java.util.Map;
+import java.util.TreeMap;
 
 import static org.testng.Assert.assertEquals;
 
@@ -13,21 +15,54 @@ import static org.testng.Assert.assertEquals;
 final class SettlementChecks {
     private SettlementChecks() {}
 
-    /** Sequence numbers, record count, and hash total must agree with the details. */
+    /** Sequence numbers, both record counts, and the hash total must agree with the records. */
     static void assertControls(SettlementFile file) {
         BigDecimal total = BigDecimal.ZERO;
-        for (int index = 0; index < file.details().size(); index++) {
-            assertMoney(file.details().get(index).number("DTL-SEQUENCE"), BigDecimal.valueOf(index + 1L), "Sequence");
-            total = total.add(file.details().get(index).number("DTL-AMOUNT"));
+        long sequence = 0;
+        for (Row detail : file.details()) {
+            assertMoney(detail.number("DTL-SEQUENCE"), BigDecimal.valueOf(++sequence), "Sequence");
+            total = total.add(detail.number("DTL-AMOUNT"));
         }
-        assertMoney(file.trailer().number("TRL-RECORD-COUNT"), BigDecimal.valueOf(file.details().size()), "Record count");
+        for (Row returned : file.returns()) {
+            assertMoney(returned.number("RTN-SEQUENCE"), BigDecimal.valueOf(++sequence), "Sequence");
+            total = total.add(returned.number("RTN-AMOUNT"));
+        }
+        assertMoney(file.trailer().number("TRL-DETAIL-COUNT"), BigDecimal.valueOf(file.details().size()), "Detail count");
+        assertMoney(file.trailer().number("TRL-RETURN-COUNT"), BigDecimal.valueOf(file.returns().size()), "Return count");
         assertMoney(file.trailer().number("TRL-HASH-TOTAL"), total, "Hash total");
     }
 
     static Row detail(SettlementFile file, Response wire) {
         var matches = file.details().stream().filter(row -> row.text("DTL-MESSAGE-ID").equals(wire.path("messageId"))).toList();
         assertEquals(matches.size(), 1, "Details for " + wire.path("messageId"));
+        assertEquals(matches.getFirst().text("DTL-UETR"), wire.<String>path("id"), "The wire ID is the UETR");
         return matches.getFirst();
+    }
+
+    /** The return record must point back to the wire it reverses, for the full amount and to the same account. */
+    static Row assertReturned(SettlementFile file, Response wire, String reasonCode) {
+        var matches = file.returns().stream().filter(row -> row.text("RTN-ORIGINAL-UETR").equals(wire.path("id"))).toList();
+        assertEquals(matches.size(), 1, "Returns for " + wire.path("id"));
+        Row returned = matches.getFirst();
+        assertEquals(returned.text("RTN-ORIGINAL-END-TO-END"), wire.<String>path("endToEndId"));
+        assertEquals(returned.text("RTN-CURRENCY"), wire.<String>path("currency"));
+        assertMoney(returned.number("RTN-AMOUNT"), new BigDecimal(wire.jsonPath().getString("amount")), "Returned amount");
+        assertEquals(returned.text("RTN-REASON-CODE"), reasonCode);
+        return returned;
+    }
+
+    /** What each debtor account paid: its details less its returns. A fully returned wire nets to zero. */
+    static Map<String, BigDecimal> netByAccount(SettlementFile... files) {
+        var net = new TreeMap<String, BigDecimal>();
+        for (SettlementFile file : files) {
+            for (Row row : file.details()) {
+                net.merge(row.text("DTL-DEBTOR-ACCOUNT"), row.number("DTL-AMOUNT"), BigDecimal::add);
+            }
+            for (Row row : file.returns()) {
+                net.merge(row.text("RTN-DEBTOR-ACCOUNT"), row.number("RTN-AMOUNT").negate(), BigDecimal::add);
+            }
+        }
+        return net;
     }
 
     /** The pacs.008 is the instruction that was sent. The settlement detail must describe the same payment. */

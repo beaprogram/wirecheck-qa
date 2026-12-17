@@ -6,8 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A parsed WIRESETL file: one header, any number of details, and one trailer. */
-public record SettlementFile(Row header, List<Row> details, Row trailer) {
+/** A parsed WIRESETL file: one header, the details, the returns, and one trailer. */
+public record SettlementFile(Row header, List<Row> details, List<Row> returns, Row trailer) {
     public static final Copybook COPYBOOK = Copybook.load("/copybook/WIRESETL.cpy");
 
     public static SettlementFile parse(byte[] content) {
@@ -24,12 +24,18 @@ public record SettlementFile(Row header, List<Row> details, Row trailer) {
             }
             rows.add(COPYBOOK.read(file.substring(start, start + size - 1)));
         }
+        int firstReturn = 1;
+        while (rows.get(firstReturn).record().equals("WIRESETL-DETAIL") && firstReturn < rows.size() - 1) {
+            firstReturn++;
+        }
         for (int index = 0; index < rows.size(); index++) {
-            String expected = index == 0 ? "WIRESETL-HEADER" : index == rows.size() - 1 ? "WIRESETL-TRAILER" : "WIRESETL-DETAIL";
+            String expected = index == 0 ? "WIRESETL-HEADER" : index == rows.size() - 1 ? "WIRESETL-TRAILER"
+                    : index < firstReturn ? "WIRESETL-DETAIL" : "WIRESETL-RETURN";
             if (!rows.get(index).record().equals(expected)) {
                 throw new IllegalArgumentException("Record " + (index + 1) + " is " + rows.get(index).record() + ", expected " + expected + ".");
             }
         }
-        return new SettlementFile(rows.getFirst(), List.copyOf(rows.subList(1, rows.size() - 1)), rows.getLast());
+        return new SettlementFile(rows.getFirst(), List.copyOf(rows.subList(1, firstReturn)),
+                List.copyOf(rows.subList(firstReturn, rows.size() - 1)), rows.getLast());
     }
 }

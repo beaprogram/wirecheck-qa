@@ -106,6 +106,7 @@ public class WireE2eTest {
             BigDecimal amount = new BigDecimal(xml.getString("CdtTrfTxInf.IntrBkSttlmAmt"));
             assertEquals(xml.getString("GrpHdr.MsgId"), wire.<String>path("messageId"));
             assertEquals(xml.getString("CdtTrfTxInf.EndToEndId"), wire.<String>path("endToEndId"));
+            assertEquals(xml.getString("CdtTrfTxInf.UETR"), wire.<String>path("id"));
             assertEquals(xml.getString("CdtTrfTxInf.IntrBkSttlmDt"), wire.<String>path("valueDate"));
             assertEquals(xml.getString("CdtTrfTxInf.IntrBkSttlmAmt.@Ccy"), wire.<String>path("currency"));
             assertEquals(xml.getString("CdtTrfTxInf.Cdtr.Nm"), wire.<String>path("creditorName"));
@@ -129,9 +130,11 @@ public class WireE2eTest {
 
     /** Reads the files that the scheduled job wrote in the shipped image. The release script provides them. */
     @Test(groups = "settlement-job")
-    public void scheduledJobWritesTheWireToExactlyOneFile() throws IOException {
+    public void scheduledJobWritesEachMovementToExactlyOneFile() throws IOException {
         Response wire = api.wire(System.getProperty("settlement.wire"));
         wire.then().spec(json(200, "wire")).body("status", equalTo("SETTLED"));
+        Response returned = api.wire(System.getProperty("settlement.returned"));
+        returned.then().spec(json(200, "wire")).body("status", equalTo("RETURNED"));
         var found = new ArrayList<SettlementFile>();
         String previous = "";
         try (var paths = Files.list(Path.of(System.getProperty("settlement.files")))) {
@@ -142,11 +145,17 @@ public class WireE2eTest {
                 assertEquals(path.getFileName().toString(), "WIRESETL.D" + date + ".dat");
                 assertTrue(date.compareTo(previous) > 0);
                 previous = date;
-                if (!file.details().isEmpty()) found.add(file);
+                if (!file.details().isEmpty() || !file.returns().isEmpty()) found.add(file);
             }
         }
-        assertEquals(found.size(), 1, "Files with a detail record");
-        SettlementChecks.assertMatchesPacs008(SettlementChecks.detail(found.getFirst(), wire), api.pacs008(wire.path("id")));
+        assertEquals(found.size(), 1, "Files with a movement");
+        SettlementFile file = found.getFirst();
+        assertEquals(file.details().size(), 2);
+        assertEquals(file.returns().size(), 1);
+        for (Response settled : List.of(wire, returned)) {
+            SettlementChecks.assertMatchesPacs008(SettlementChecks.detail(file, settled), api.pacs008(settled.path("id")));
+        }
+        SettlementChecks.assertReturned(file, returned, "FIXTURE");
     }
 
     private BigDecimal available(String account) {

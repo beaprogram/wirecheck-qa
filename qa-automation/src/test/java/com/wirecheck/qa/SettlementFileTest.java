@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static com.wirecheck.qa.ApiClient.json;
 import static com.wirecheck.qa.ApiEnvironment.Role.*;
@@ -26,6 +27,24 @@ import static org.testng.Assert.*;
 
 /** Generates settlement files on demand and reads them through the copybook. Each test uses its own business date. */
 public class SettlementFileTest {
+    /** Every settlement and return in a period, from the append-only audit events. */
+    private static final String MOVEMENTS = """
+            SELECT CASE e.to_status WHEN 'SETTLED' THEN concat_ws('|', 'D', w.message_id, w.end_to_end_id, w.id,
+                    a.institution, a.transit, a.account_number,
+                    coalesce(w.creditor_bic, w.creditor_institution || w.creditor_transit),
+                    coalesce(w.creditor_iban, w.creditor_account), w.currency, w.amount, to_char(w.value_date, 'YYYYMMDD'),
+                    to_char(e.occurred_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISS'))
+                ELSE concat_ws('|', 'R', w.end_to_end_id, w.id, a.institution, a.transit, a.account_number, w.currency, w.amount,
+                    replace(e.reason, 'PACS004_RETURNED | ', ''), to_char(e.occurred_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISS')) END
+            FROM wire_events e JOIN wires w ON w.id = e.wire_id JOIN accounts a ON a.id = w.debtor_account_id
+            WHERE e.to_status IN ('SETTLED', 'RETURNED') AND e.occurred_at >= ?::timestamptz AND e.occurred_at < ?::timestamptz
+            """;
+    private static final String LEDGER = """
+            SELECT concat_ws('|', a.account_number, sum(CASE e.to_status WHEN 'SETTLED' THEN w.amount ELSE -w.amount END))
+            FROM wire_events e JOIN wires w ON w.id = e.wire_id JOIN accounts a ON a.id = w.debtor_account_id
+            WHERE e.to_status IN ('SETTLED', 'RETURNED') AND e.occurred_at >= ?::timestamptz AND e.occurred_at < ?::timestamptz
+            GROUP BY a.account_number
+            """;
     private ApiClient api;
     private Fixtures fixtures;
 
@@ -41,7 +60,7 @@ public class SettlementFileTest {
     }
 
     @Test(groups = {"api", "regression"})
-    public void reconcilesEachSettledWireWithTheDatabaseAndItsPacs008() throws SQLException {
+    public void reconcilesEachMovementWithTheDatabaseAndItsMessage() throws SQLException {
         fixtures.freeze(Instant.parse("2026-09-14T15:00:00Z"));
         String cad = fixtures.account();
         var named = domestic(cad, "250.40");
@@ -57,7 +76,7 @@ public class SettlementFileTest {
         api.iso(COMPLIANCE, "pacs002", status(rejected, "RJCT")).then().spec(json(200, "wire")).body("status", equalTo("REJECTED"));
         Response returned = release(domestic(cad, "9.00"));
         settle(returned);
-        api.iso(COMPLIANCE, "pacs004", returned(returned, "9.00")).then().spec(json(200, "wire")).body("status", equalTo("RETURNED"));
+        giveBack(returned, "9.00", "AC04");
 
         fixtures.freeze(Instant.parse("2026-09-15T02:00:00Z"));
         SettlementFile file = fixtures.settlementFile("2026-09-14");
@@ -65,12 +84,51 @@ public class SettlementFileTest {
         assertEquals(file.header().text("HDR-BUSINESS-DATE"), "20260914");
         assertEquals(file.header().text("HDR-CREATED-AT"), "20260915020000");
         assertControls(file);
-        assertMoney(file.trailer().number("TRL-HASH-TOTAL"), new BigDecimal("10375.52"), "Hash total");
-        assertEquals(describe(file), settledInDatabase("2026-09-11T19:00:00Z", "2026-09-14T19:00:00Z"));
+        var net = netByAccount(file);
+        assertEquals(describe(net), query(LEDGER, "2026-09-11T19:00:00Z", "2026-09-14T19:00:00Z"));
+        assertEquals(file.returns().size(), 1);
+        // The returned 9.00 is in the hash total twice: once as a detail and once as a return.
+        assertMoney(file.trailer().number("TRL-HASH-TOTAL"), new BigDecimal("10393.52"), "Hash total");
+        assertEquals(describe(file), query(MOVEMENTS, "2026-09-11T19:00:00Z", "2026-09-14T19:00:00Z"));
+        assertReturned(file, returned, "AC04");
+        assertMatchesPacs008(detail(file, returned), api.pacs008(returned.path("id")));
+
+        BigDecimal paid = net.get(detail(file, returned).text("DTL-DEBTOR-ACCOUNT"));
+        assertMoney(paid, new BigDecimal("10350.52"), "Net movement");
+        // The released wire of 7.00 has left the account and has not settled yet.
+        fixtures.assertBalances(cad, new BigDecimal("30000.00").subtract(paid).subtract(new BigDecimal("7.00")).toPlainString(), "0.00");
         for (Response wire : settled) {
             if (wire != settled.get(2)) assertMatchesPacs008(detail(file, wire), api.pacs008(wire.path("id")));
         }
         assertEquals(detail(file, settled.get(2)).text("DTL-CREDITOR-NAME"), "Fixture Eloise", "Accents are removed");
+    }
+
+    @Test(groups = {"api", "regression"})
+    public void writesAReturnAfterCutoffToTheNextFile() throws SQLException {
+        fixtures.freeze(Instant.parse("2026-09-18T15:00:00Z"));
+        String debtor = fixtures.account("500.00", "CAD", "ACTIVE");
+        Response wire = release(domestic(debtor, "123.45"));
+        settle(wire);
+        fixtures.freeze(Instant.parse("2026-09-18T19:00:00Z"));
+        giveBack(wire, "123.45", "MD07");
+
+        fixtures.freeze(Instant.parse("2026-09-22T02:00:00Z"));
+        SettlementFile friday = fixtures.settlementFile("2026-09-18");
+        SettlementFile monday = fixtures.settlementFile("2026-09-21");
+        for (SettlementFile file : List.of(friday, monday)) {
+            assertControls(file);
+            assertMoney(file.trailer().number("TRL-HASH-TOTAL"), new BigDecimal("123.45"), "Hash total");
+        }
+        assertTrue(friday.returns().isEmpty());
+        assertTrue(monday.details().isEmpty());
+        assertReturned(monday, wire, "MD07");
+        assertEquals(describe(monday), query(MOVEMENTS, "2026-09-18T19:00:00Z", "2026-09-21T19:00:00Z"));
+
+        String account = detail(friday, wire).text("DTL-DEBTOR-ACCOUNT");
+        assertMoney(netByAccount(monday).get(account), new BigDecimal("-123.45"), "Monday net movement");
+        assertEquals(describe(netByAccount(friday, monday)), query(LEDGER, "2026-09-17T19:00:00Z", "2026-09-21T19:00:00Z"));
+        assertMoney(netByAccount(friday, monday).get(account), BigDecimal.ZERO, "Net movement over both files");
+        fixtures.assertBalances(debtor, "500.00", "0.00");
     }
 
     @Test(groups = {"api", "regression"})
@@ -80,6 +138,7 @@ public class SettlementFileTest {
         fixtures.freeze(Instant.parse("2026-09-15T19:00:00Z"));
         SettlementFile file = fixtures.settlementFile("2026-09-15");
         assertTrue(file.details().isEmpty());
+        assertTrue(file.returns().isEmpty());
         assertEquals(file.header().text("HDR-BUSINESS-DATE"), "20260915");
         assertControls(file);
         assertMoney(file.trailer().number("TRL-HASH-TOTAL"), BigDecimal.ZERO, "Hash total");
@@ -103,12 +162,18 @@ public class SettlementFileTest {
     @Test(groups = {"api", "regression"})
     public void refusesADamagedFileAndAnUnsupportedCopybook() {
         fixtures.freeze(Instant.parse("2026-09-17T15:00:00Z"));
-        settle(release(domestic(fixtures.account(), "12.34")));
+        Response wire = release(domestic(fixtures.account(), "12.34"));
+        settle(wire);
+        giveBack(wire, "12.34", "FIXTURE");
         fixtures.freeze(Instant.parse("2026-09-18T02:00:00Z"));
         String file = new String(fixtures.requestSettlementFile("2026-09-17").asByteArray(), StandardCharsets.ISO_8859_1);
         assertEquals(SettlementFile.parse(bytes(file)).details().size(), 1);
+        assertEquals(SettlementFile.parse(bytes(file)).returns().size(), 1);
 
         String[] lines = file.split("\n");
+        String reordered = String.join("\n", lines[0], lines[2], lines[1], lines[3]) + "\n";
+        assertThrows(IllegalArgumentException.class, () -> SettlementFile.parse(bytes(reordered)));
+        assertThrows(IllegalArgumentException.class, () -> SettlementFile.parse(bytes(file.replace("FIXTURE ", " FIXTURE"))));
         String shifted = lines[1].charAt(0) + " " + lines[1].substring(1, lines[1].length() - 1);
         assertThrows(IllegalArgumentException.class, () -> SettlementFile.parse(bytes(file.replace(lines[1], shifted))));
         assertThrows(IllegalArgumentException.class, () -> SettlementFile.parse(bytes(file.replace(lines[1], lines[1].substring(1)))));
@@ -135,29 +200,37 @@ public class SettlementFileTest {
         api.iso(COMPLIANCE, "pacs002", status(wire, "ACSC")).then().spec(json(200, "wire")).body("status", equalTo("SETTLED"));
     }
 
-    private static List<String> describe(SettlementFile file) {
-        return file.details().stream().map(SettlementFileTest::describe).sorted().toList();
+    private void giveBack(Response wire, String amount, String reasonCode) {
+        api.iso(COMPLIANCE, "pacs004", returned(wire, amount, reasonCode)).then().spec(json(200, "wire")).body("status", equalTo("RETURNED"));
     }
 
-    private static String describe(Row row) {
-        return String.join("|", row.text("DTL-MESSAGE-ID"), row.text("DTL-END-TO-END-ID"), row.text("DTL-DEBTOR-INSTITUTION"),
+    private static List<String> describe(SettlementFile file) {
+        return Stream.concat(file.details().stream().map(SettlementFileTest::describeDetail),
+                file.returns().stream().map(SettlementFileTest::describeReturn)).sorted().toList();
+    }
+
+    private static List<String> describe(Map<String, BigDecimal> net) {
+        return net.entrySet().stream().map(entry -> entry.getKey() + "|" + entry.getValue().toPlainString()).sorted().toList();
+    }
+
+    private static String describeReturn(Row row) {
+        return String.join("|", "R", row.text("RTN-ORIGINAL-END-TO-END"), row.text("RTN-ORIGINAL-UETR"), row.text("RTN-DEBTOR-INSTITUTION"),
+                row.text("RTN-DEBTOR-TRANSIT"), row.text("RTN-DEBTOR-ACCOUNT"), row.text("RTN-CURRENCY"),
+                row.number("RTN-AMOUNT").toPlainString(), row.text("RTN-REASON-CODE"), row.text("RTN-RETURNED-AT"));
+    }
+
+    private static String describeDetail(Row row) {
+        return String.join("|", "D", row.text("DTL-MESSAGE-ID"), row.text("DTL-END-TO-END-ID"), row.text("DTL-UETR"), row.text("DTL-DEBTOR-INSTITUTION"),
                 row.text("DTL-DEBTOR-TRANSIT"), row.text("DTL-DEBTOR-ACCOUNT"), row.text("DTL-CREDITOR-ROUTING"),
                 row.text("DTL-CREDITOR-ACCOUNT"), row.text("DTL-CURRENCY"), row.number("DTL-AMOUNT").toPlainString(),
                 row.text("DTL-VALUE-DATE"), row.text("DTL-SETTLED-AT"));
     }
 
     /** Reads the tables directly, so an error in the service's own query cannot hide. */
-    private static List<String> settledInDatabase(String from, String to) throws SQLException {
+    private static List<String> query(String sql, String from, String to) throws SQLException {
         try (var connection = DriverManager.getConnection(System.getenv("SPRING_DATASOURCE_URL"),
                 System.getenv("SPRING_DATASOURCE_USERNAME"), System.getenv("SPRING_DATASOURCE_PASSWORD"));
-             var query = connection.prepareStatement("""
-                     SELECT concat_ws('|', w.message_id, w.end_to_end_id, a.institution, a.transit, a.account_number,
-                         coalesce(w.creditor_bic, w.creditor_institution || w.creditor_transit),
-                         coalesce(w.creditor_iban, w.creditor_account), w.currency, w.amount, to_char(w.value_date, 'YYYYMMDD'),
-                         to_char((SELECT max(e.occurred_at) FROM wire_events e WHERE e.wire_id = w.id) AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISS'))
-                     FROM wires w JOIN accounts a ON a.id = w.debtor_account_id
-                     WHERE w.status = 'SETTLED' AND w.updated_at >= ?::timestamptz AND w.updated_at < ?::timestamptz
-                     """)) {
+             var query = connection.prepareStatement(sql)) {
             query.setString(1, from);
             query.setString(2, to);
             var rows = new ArrayList<String>();
