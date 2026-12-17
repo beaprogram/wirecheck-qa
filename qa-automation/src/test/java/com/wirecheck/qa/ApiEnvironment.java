@@ -11,7 +11,7 @@ record ApiEnvironment(String origin, String fixtureKey) {
                 || !("http".equals(url.getScheme()) || "https".equals(url.getScheme()))) {
             throw new IllegalArgumentException("BASE_URL must be an HTTP origin without a path or credentials.");
         }
-        return new ApiEnvironment(url.getScheme() + "://" + url.getRawAuthority(), require("WIRECHECK_QA_KEY"));
+        return new ApiEnvironment(url.getScheme() + "://" + url.getRawAuthority(), System.getenv("WIRECHECK_QA_KEY"));
     }
 
     Credentials credentials(Role role) {

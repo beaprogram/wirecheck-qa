@@ -46,6 +46,9 @@ final class ApiClient {
     }
 
     RequestSpecification fixture() {
+        if (environment.fixtureKey() == null) {
+            throw new IllegalStateException("WIRECHECK_QA_KEY is required. Fixtures need an instance that runs the QA bootstrap.");
+        }
         return anonymous().header("X-WireCheck-QA-Key", environment.fixtureKey());
     }
 

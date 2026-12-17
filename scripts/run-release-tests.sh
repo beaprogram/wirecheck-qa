@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Checks the shipped image: startup order, end-to-end journeys, post-application tests, and an upgrade.
+# Usage: run-release-tests.sh [Maven options]. Set BASELINE to the revision to upgrade from.
+set -euo pipefail
+umask 077
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+baseline=$(git rev-parse --short "${BASELINE:-110d46e}")
+revision=$(git rev-parse --short HEAD)
+if [[ -n "$(git status --porcelain -- Dockerfile docker-compose.yml pom.xml wire-service)" ]]; then revision=$revision-modified; fi
+remote=
+for option in "$@"; do if [[ "$option" == -Dbrowser.mode=remote ]]; then remote=1; fi; done
+mkdir -p .local
+run=$(mktemp -d "$PWD/.local/release.XXXXXXXX")
+project=wirecheck-release-$(printf '%s' "${run##*.}" | tr '[:upper:]' '[:lower:]')
+stack() { docker compose -p "$project" --profile browser "$@"; }
+cleanup() {
+    stack logs --no-color > "$run/containers.log" 2>&1 || true
+    stack down -v >/dev/null 2>&1 || true
+    printf 'Evidence saved in %s\n' "$run"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+pass() { printf 'PASS  %s\n' "$1" | tee -a "$run/summary.txt"; }
+fail() { printf 'FAIL  %s\n' "$1" | tee -a "$run/summary.txt"; exit 1; }
+
+export POSTGRES_PASSWORD="$(openssl rand -hex 24)" POSTGRES_USER=wirecheck POSTGRES_DB=wirecheck
+export POSTGRES_PORT=0 WIRECHECK_PORT=0 SELENIUM_PORT=0 SE_AVOID_STATS=true
+export WIRECHECK_MAKER_USERNAME=maker WIRECHECK_CHECKER_USERNAME=checker WIRECHECK_COMPLIANCE_USERNAME=compliance
+# These are the published synthetic credentials from the Flyway demo fixtures.
+export WIRECHECK_MAKER_PASSWORD='WireCheck-Demo-Only!'
+export WIRECHECK_CHECKER_PASSWORD="$WIRECHECK_MAKER_PASSWORD" WIRECHECK_COMPLIANCE_PASSWORD="$WIRECHECK_MAKER_PASSWORD"
+unset WIRECHECK_QA_KEY
+
+start() {
+    WIRECHECK_IMAGE=$1 stack up -d --no-build app >> "$run/compose.log" 2>&1
+    export BASE_URL="http://$(stack port app 8080)"
+    for ((i=0; i<60; i++)); do
+        if curl -fsS "$BASE_URL/actuator/health" >/dev/null 2>&1; then return; fi
+        sleep 1
+    done
+    fail "The app from $1 did not become healthy"
+}
+history() { stack exec -T db psql -U wirecheck -d wirecheck -Atc "SELECT installed_rank, version, checksum, installed_on, success FROM flyway_schema_history ORDER BY installed_rank"; }
+get() { curl -fsS -u "checker:$WIRECHECK_CHECKER_PASSWORD" "$BASE_URL/api/v1/$1"; }
+post() { curl -fsS -u "$1:$WIRECHECK_MAKER_PASSWORD" -X POST "$BASE_URL/api/v1/$2" "${@:3}"; }
+suite() {
+    local name=$1 group=$2; shift 2
+    if [[ -n "$remote" ]]; then
+        stack up -d --wait chrome >> "$run/compose.log" 2>&1 || fail "Start the Selenium container"
+        # Chrome forces HTTPS for the host name "app" because .app is on its HSTS preload list.
+        set -- "$@" "-Dbrowser.remote.url=http://$(stack port chrome 4444)" "-Dbrowser.base.url=http://$project-app-1:8080"
+    fi
+    if ./mvnw -B -pl qa-automation -Papi-tests "-Dgroups=$group" "-Dwirecheck.api.reports=$run/$name" \
+        "-Dpat.revision=$revision" -Dpat.write=true "$@" clean test > "$run/$name.log" 2>&1; then
+        pass "$name: $(grep -E 'Tests run:.*Skipped: [0-9]+$' "$run/$name.log" | sed 's/^\[INFO\] //')"
+    else
+        grep -E '^\[ERROR\]   |Tests run:' "$run/$name.log" || tail -20 "$run/$name.log"
+        fail "$name"
+    fi
+}
+
+printf 'Release %s, upgrade baseline %s\n' "$revision" "$baseline" | tee "$run/summary.txt"
+current=wirecheck-release:$revision
+previous=wirecheck-release:$baseline
+docker build -q --build-arg "REVISION=$revision" -t "$current" . > "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; fail "Build $current"; }
+mkdir "$run/baseline"
+git archive "$baseline" | tar -x -C "$run/baseline"
+docker build -q -t "$previous" "$run/baseline" >> "$run/build.log" 2>&1 || { tail -20 "$run/build.log"; fail "Build $previous"; }
+rm -rf "$run/baseline"
+pass "Built both images"
+
+# The database comes first. Without it the app must stop instead of reporting healthy.
+if WIRECHECK_IMAGE=$current stack run --rm --no-deps -T app > "$run/app-without-database.log" 2>&1; then
+    fail "The app kept running without a database"
+fi
+grep -q 'APPLICATION FAILED TO START\|Application run failed' "$run/app-without-database.log" || fail "Unexpected startup failure"
+pass "The app refuses to start before the database"
+
+start "$current"
+history > "$run/migrations-first-start.txt"
+expected=$(for file in wire-service/src/main/resources/db/migration/V*__*.sql; do file=${file##*/V}; printf '%s|t\n' "${file%%__*}"; done | sort -n)
+[[ "$(cut -d'|' -f2,5 "$run/migrations-first-start.txt")" == "$expected" ]] || fail "Migration order on an empty database"
+pass "An empty database receives the migrations in order: $(cut -d'|' -f2 "$run/migrations-first-start.txt" | xargs)"
+
+suite e2e e2e "$@"
+suite pat pat "$@"
+
+stack restart app >> "$run/compose.log" 2>&1
+start "$current"
+history | cmp -s - "$run/migrations-first-start.txt" || fail "A restart changed the migration history"
+pass "A restart applies no migration again"
+
+# Upgrade a database that already holds wires from the baseline.
+stack down -v >> "$run/compose.log" 2>&1
+start "$previous"
+history > "$run/migrations-baseline.txt"
+submit() {
+    post maker wires -H 'Content-Type: application/json' -H "Idempotency-Key: $1" -d "{\"debtorAccountId\":\"00000000-0000-4000-8000-000000000101\",\"amount\":$2,\"currency\":\"CAD\",\"creditorName\":\"$3\",\"creditorInstitution\":\"000\",\"creditorTransit\":\"00002\",\"creditorAccount\":\"$4\",\"purpose\":\"Synthetic upgrade check\"}" | jq -r .id
+}
+released=$(submit upgrade-released 40.00 'Fixture Upgrade Released' 7001)
+post checker "wires/$released/release" >/dev/null
+pending=$(submit upgrade-pending 11000.00 'Fixture Upgrade Pending' 7002)
+held=$(submit upgrade-held 60.00 'Fixture Screening Match' 7003)
+approved=$(submit upgrade-approved 80.00 'Fixture Upgrade Approved' 7004)
+snapshot() {
+    get accounts/00000000-0000-4000-8000-000000000101 | jq -S .
+    for id in "$released" "$pending" "$held" "$approved"; do get "wires/$id" | jq -S .; get "wires/$id/events" | jq -S .; done
+    get "wires/$released/pacs008"
+}
+snapshot > "$run/before-upgrade.txt"
+start "$current"
+snapshot > "$run/after-upgrade.txt"
+diff "$run/before-upgrade.txt" "$run/after-upgrade.txt" > "$run/upgrade.diff" || fail "The upgrade changed existing records"
+pass "The upgrade keeps 4 wires, their audit events, the message file, and the balance"
+history > "$run/migrations-after-upgrade.txt"
+head -n "$(wc -l < "$run/migrations-baseline.txt")" "$run/migrations-after-upgrade.txt" | cmp -s - "$run/migrations-baseline.txt" \
+    || fail "The upgrade changed an applied migration"
+pending_count=$(($(wc -l < "$run/migrations-after-upgrade.txt") - $(wc -l < "$run/migrations-baseline.txt")))
+pass "Applied migrations are unchanged. New migrations in this upgrade: $pending_count"
+post checker "wires/$pending/approve" | jq -e '.status == "APPROVED"' >/dev/null || fail "Approve a wire created before the upgrade"
+post checker "wires/$approved/release" | jq -e '.status == "RELEASED"' >/dev/null || fail "Release a wire created before the upgrade"
+pass "Wires created before the upgrade can be approved and released"
+suite pat-after-upgrade pat "$@"
