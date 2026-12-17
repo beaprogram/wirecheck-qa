@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    # Naming bash turns on pipefail, so a failure inside a pipe fails the step.
+    shell: bash
+
 concurrency:
   group: ci-${{ github.ref }}
   # A run on main may be deploying, so it always finishes.
@@ -25,7 +30,7 @@ jobs:
       - run: ./scripts/run-secret-scan.sh
 
   service:
-    name: Build and service tests
+    name: Build, service tests, and smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -34,11 +39,16 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: 21, cache: maven }
       - run: ./mvnw -B clean verify
+      # Every other suite needs this job, so a failed smoke check stops them.
+      - run: ./scripts/run-api-tests.sh smoke
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: evidence-service
-          path: wire-service/target/surefire-reports
+          path: |
+            wire-service/target/surefire-reports
+            .local
+          include-hidden-files: true
 
   suites:
     name: ${{ matrix.name }}
@@ -150,7 +160,7 @@ jobs:
           test -n "$(ls target/allure-results/*-result.json)"
           printf 'Commit=%s\nRun=%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > target/allure-results/environment.properties
           ./mvnw -B -N io.qameta.allure:allure-maven:3.2.0:report "-Dallure.results.directory=$PWD/target/allure-results" "-Dallure.report.directory=$PWD/target/allure-report"
-          jq -r '.statistic | "Allure: \(.total) results, \(.passed) passed, \(.failed + .broken) failed, \(.skipped) skipped"' target/allure-report/widgets/summary.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r '.stats | "Allure: \(.total) tests, \(.passed // 0) passed, \((.failed // 0) + (.broken // 0)) failed, \(.skipped // 0) skipped, \(.retries // 0) repeat runs"' target/allure-report/summary.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: allure-report, path: target/allure-report }
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

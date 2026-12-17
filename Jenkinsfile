@@ -23,6 +23,7 @@ pipeline {
         }
         stage('Secret scan') { steps { sh './scripts/run-secret-scan.sh' } }
         stage('Build and service tests') { steps { sh './mvnw -B clean verify' } }
+        stage('Smoke') { steps { sh './scripts/run-api-tests.sh smoke' } }
         stage('API and scenarios') { steps { sh './scripts/run-api-tests.sh full' } }
         stage('Browser') { steps { sh './scripts/run-api-tests.sh ui' } }
         stage('Release checks') { steps { sh './scripts/run-release-tests.sh' } }
