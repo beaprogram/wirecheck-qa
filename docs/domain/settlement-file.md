@@ -13,7 +13,7 @@ Every record is 400 ASCII bytes followed by a line feed. The first character giv
 | --- | --- | --- |
 | `H` header | One | File ID `WIRESETL`, business date, and creation time |
 | `D` detail | One per settlement | Sequence number, references, UETR, debtor, creditor, currency, amount, value date, and settlement time |
-| `R` return | One per return, after the details | Sequence number, original end-to-end ID and UETR, credited account, currency, amount, return reason code, and return time |
+| `R` return | One per return, after the details | Sequence number, original end-to-end ID, UETR, and value date, the original file date, credited account, currency, amount, return reason code, and return time |
 | `T` trailer | One | Number of details, number of returns, and the hash total |
 
 - Amounts are in cents, right aligned and padded with zeros. `0000000010010` is 100.10.
@@ -25,6 +25,8 @@ Every record is 400 ASCII bytes followed by a line feed. The first character giv
   added, not subtracted. The total only proves that no record was lost or changed, and it is not a sum of money.
 - The UETR is the wire ID, which is a random version 4 UUID. The `pacs.008` message has the same value.
 - The reason code is the `ReturnReason` from the `pacs.004` message.
+- The original file date of a return is the business date of the file that holds its detail. To link
+  the two records, open that file and find the detail with the same UETR.
 - The writer stops with an error if a value does not fit its field. It never cuts a value short.
 
 The record below is shortened to show the first fields of a detail:
@@ -65,7 +67,7 @@ rewritten. Keep the files when you move or rebuild the service. If the directory
 job starts again from the first settlement and writes the same movements.
 
 Files written by `v0.6.0` have 350-byte records without UETRs or returns. The upgrade leaves them as they are,
-and the new layout starts with the next file.
+and the new layout starts with the next file. Files written by `v0.6.1` have returns without the original dates.
 
 Run the job in one instance only. Two instances that share a directory could both write the same date.
 

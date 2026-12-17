@@ -42,10 +42,13 @@
            05  RTN-RECORD-TYPE           PIC X(01).
                88  RTN-RECORD            VALUE 'R'.
            05  RTN-SEQUENCE              PIC 9(07).
-      *    BOTH REFERENCES ARE THOSE OF THE ORIGINAL WIRE. ITS DETAIL IS
-      *    IN THIS FILE OR IN AN EARLIER ONE.
+      *    THE REFERENCES AND DATES ARE THOSE OF THE ORIGINAL WIRE.
            05  RTN-ORIGINAL-END-TO-END   PIC X(35).
            05  RTN-ORIGINAL-UETR         PIC X(36).
+           05  RTN-ORIGINAL-VALUE-DATE   PIC 9(08).
+      *    HDR-BUSINESS-DATE OF THE FILE THAT HOLDS THE DETAIL. THAT IS
+      *    THIS FILE OR AN EARLIER ONE.
+           05  RTN-ORIGINAL-FILE-DATE    PIC 9(08).
       *    THE ACCOUNT THAT IS CREDITED.
            05  RTN-DEBTOR-INSTITUTION    PIC X(03).
            05  RTN-DEBTOR-TRANSIT        PIC X(05).
@@ -54,7 +57,7 @@
            05  RTN-AMOUNT                PIC 9(11)V99.
            05  RTN-REASON-CODE           PIC X(35).
            05  RTN-RETURNED-AT           PIC 9(14).
-           05  FILLER                    PIC X(214).
+           05  FILLER                    PIC X(198).
       *
        01  WIRESETL-TRAILER.
            05  TRL-RECORD-TYPE           PIC X(01).

@@ -6,12 +6,14 @@ import com.wirecheck.qa.utils.SettlementFile;
 import io.restassured.response.Response;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeClass;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,7 +36,7 @@ public class SettlementFileTest {
                     coalesce(w.creditor_bic, w.creditor_institution || w.creditor_transit),
                     coalesce(w.creditor_iban, w.creditor_account), w.currency, w.amount, to_char(w.value_date, 'YYYYMMDD'),
                     to_char(e.occurred_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISS'))
-                ELSE concat_ws('|', 'R', w.end_to_end_id, w.id, a.institution, a.transit, a.account_number, w.currency, w.amount,
+                ELSE concat_ws('|', 'R', w.end_to_end_id, w.id, to_char(w.value_date, 'YYYYMMDD'), a.institution, a.transit, a.account_number, w.currency, w.amount,
                     replace(e.reason, 'PACS004_RETURNED | ', ''), to_char(e.occurred_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISS')) END
             FROM wire_events e JOIN wires w ON w.id = e.wire_id JOIN accounts a ON a.id = w.debtor_account_id
             WHERE e.to_status IN ('SETTLED', 'RETURNED') AND e.occurred_at >= ?::timestamptz AND e.occurred_at < ?::timestamptz
@@ -91,6 +93,7 @@ public class SettlementFileTest {
         assertMoney(file.trailer().number("TRL-HASH-TOTAL"), new BigDecimal("10393.52"), "Hash total");
         assertEquals(describe(file), query(MOVEMENTS, "2026-09-11T19:00:00Z", "2026-09-14T19:00:00Z"));
         assertReturned(file, returned, "AC04");
+        assertReturnsLinkToTheirDetails(file);
         assertMatchesPacs008(detail(file, returned), api.pacs008(returned.path("id")));
 
         BigDecimal paid = net.get(detail(file, returned).text("DTL-DEBTOR-ACCOUNT"));
@@ -103,31 +106,44 @@ public class SettlementFileTest {
         assertEquals(detail(file, settled.get(2)).text("DTL-CREDITOR-NAME"), "Fixture Eloise", "Accents are removed");
     }
 
-    @Test(groups = {"api", "regression"})
-    public void writesAReturnAfterCutoffToTheNextFile() throws SQLException {
-        fixtures.freeze(Instant.parse("2026-09-18T15:00:00Z"));
+    /** Halifax is three hours behind UTC on these dates, so the 16:00 cutoff is 19:00 UTC. */
+    @DataProvider
+    Object[][] returnsAfterCutoff() {
+        return new Object[][]{
+                {"2026-09-22T13:00:00Z", "2026-09-22T21:00:00Z", "2026-09-21", "2026-09-22", "2026-09-23"}, // Tuesday 10:00 and 18:00
+                {"2026-09-18T15:00:00Z", "2026-09-18T19:00:00Z", "2026-09-17", "2026-09-18", "2026-09-21"}}; // Friday 12:00 and at cutoff
+    }
+
+    @Test(groups = {"api", "regression"}, dataProvider = "returnsAfterCutoff")
+    public void writesAReturnAfterCutoffToTheNextFile(String settledAt, String returnedAt, String previousDate,
+                                                     String firstDate, String nextDate) throws SQLException {
+        fixtures.freeze(Instant.parse(settledAt));
         String debtor = fixtures.account("500.00", "CAD", "ACTIVE");
         Response wire = release(domestic(debtor, "123.45"));
         settle(wire);
-        fixtures.freeze(Instant.parse("2026-09-18T19:00:00Z"));
+        fixtures.freeze(Instant.parse(returnedAt));
         giveBack(wire, "123.45", "MD07");
 
-        fixtures.freeze(Instant.parse("2026-09-22T02:00:00Z"));
-        SettlementFile friday = fixtures.settlementFile("2026-09-18");
-        SettlementFile monday = fixtures.settlementFile("2026-09-21");
-        for (SettlementFile file : List.of(friday, monday)) {
+        // Both files are written at 23:00 Halifax on the second date, after the return.
+        fixtures.freeze(Instant.parse(nextDate + "T19:00:00Z").plus(Duration.ofHours(7)));
+        SettlementFile first = fixtures.settlementFile(firstDate);
+        SettlementFile next = fixtures.settlementFile(nextDate);
+        for (SettlementFile file : List.of(first, next)) {
             assertControls(file);
             assertMoney(file.trailer().number("TRL-HASH-TOTAL"), new BigDecimal("123.45"), "Hash total");
         }
-        assertTrue(friday.returns().isEmpty());
-        assertTrue(monday.details().isEmpty());
-        assertReturned(monday, wire, "MD07");
-        assertEquals(describe(monday), query(MOVEMENTS, "2026-09-18T19:00:00Z", "2026-09-21T19:00:00Z"));
+        assertEquals(first.details().size(), 1);
+        assertTrue(first.returns().isEmpty());
+        assertTrue(next.details().isEmpty());
+        assertEquals(next.returns().size(), 1);
+        assertEquals(assertReturned(next, wire, "MD07").text("RTN-ORIGINAL-FILE-DATE"), firstDate.replace("-", ""));
+        assertReturnsLinkToTheirDetails(first, next);
+        assertEquals(describe(next), query(MOVEMENTS, firstDate + "T19:00:00Z", nextDate + "T19:00:00Z"));
 
-        String account = detail(friday, wire).text("DTL-DEBTOR-ACCOUNT");
-        assertMoney(netByAccount(monday).get(account), new BigDecimal("-123.45"), "Monday net movement");
-        assertEquals(describe(netByAccount(friday, monday)), query(LEDGER, "2026-09-17T19:00:00Z", "2026-09-21T19:00:00Z"));
-        assertMoney(netByAccount(friday, monday).get(account), BigDecimal.ZERO, "Net movement over both files");
+        String account = detail(first, wire).text("DTL-DEBTOR-ACCOUNT");
+        assertMoney(netByAccount(next).get(account), new BigDecimal("-123.45"), "Net movement of the second file");
+        assertEquals(describe(netByAccount(first, next)), query(LEDGER, previousDate + "T19:00:00Z", nextDate + "T19:00:00Z"));
+        assertMoney(netByAccount(first, next).get(account), BigDecimal.ZERO, "Net movement over both files");
         fixtures.assertBalances(debtor, "500.00", "0.00");
     }
 
@@ -214,7 +230,7 @@ public class SettlementFileTest {
     }
 
     private static String describeReturn(Row row) {
-        return String.join("|", "R", row.text("RTN-ORIGINAL-END-TO-END"), row.text("RTN-ORIGINAL-UETR"), row.text("RTN-DEBTOR-INSTITUTION"),
+        return String.join("|", "R", row.text("RTN-ORIGINAL-END-TO-END"), row.text("RTN-ORIGINAL-UETR"), row.text("RTN-ORIGINAL-VALUE-DATE"), row.text("RTN-DEBTOR-INSTITUTION"),
                 row.text("RTN-DEBTOR-TRANSIT"), row.text("RTN-DEBTOR-ACCOUNT"), row.text("RTN-CURRENCY"),
                 row.number("RTN-AMOUNT").toPlainString(), row.text("RTN-REASON-CODE"), row.text("RTN-RETURNED-AT"));
     }

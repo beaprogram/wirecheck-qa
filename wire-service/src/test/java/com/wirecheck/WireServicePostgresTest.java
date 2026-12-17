@@ -454,7 +454,7 @@ class WireServicePostgresTest {
         clock.set(Instant.parse("2026-09-11T02:00:00Z"));
         job.writeDueFiles();
         assertThat(files(directory).get("WIRESETL.D20260910.dat").lines().map(line -> line.substring(0, 1))).containsExactly("H", "R", "T");
-        assertThat(files(directory).get("WIRESETL.D20260910.dat")).contains("R0000001" + friday.endToEndId());
+        assertThat(files(directory).get("WIRESETL.D20260910.dat")).contains("R0000001" + friday.endToEndId(), friday.id() + "20260904" + "20260904");
     }
 
     @Test

@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * Writes the fixed-width settlement file described by copybook/WIRESETL.cpy. The tests read the positions
@@ -20,7 +21,8 @@ final class SettlementFile {
 
     private SettlementFile() {}
 
-    static byte[] write(LocalDate businessDate, Instant createdAt, List<Movement> settlements, List<Movement> returns) {
+    static byte[] write(LocalDate businessDate, Instant createdAt, List<Movement> settlements, List<Movement> returns,
+                        Function<Instant, LocalDate> businessDateOf) {
         var file = new StringBuilder();
         file.append('H').append(text(FILE_ID, 8)).append(DATE.format(businessDate)).append(TIMESTAMP.format(createdAt))
                 .append(text("", 369)).append('\n');
@@ -49,10 +51,11 @@ final class SettlementFile {
             hashTotal = Math.addExact(hashTotal, cents);
             file.append('R').append(number(++sequence, 7))
                     .append(text(wire.endToEndId(), 35)).append(text(wire.uetr(), 36))
+                    .append(DATE.format(wire.valueDate())).append(DATE.format(businessDateOf.apply(returned.settledAt())))
                     .append(text(returned.debtorInstitution(), 3)).append(text(returned.debtorTransit(), 5))
                     .append(text(returned.debtorAccount(), 34)).append(text(wire.payment().currency(), 3))
                     .append(number(cents, 13)).append(text(reasonCode(returned.auditReason()), 35))
-                    .append(TIMESTAMP.format(returned.at())).append(text("", 214)).append('\n');
+                    .append(TIMESTAMP.format(returned.at())).append(text("", 198)).append('\n');
         }
         file.append('T').append(number(settlements.size(), 7)).append(number(returns.size(), 7))
                 .append(number(hashTotal, 15)).append(text("", 370)).append('\n');
@@ -86,7 +89,7 @@ final class SettlementFile {
         return ascii + " ".repeat(width - ascii.length());
     }
 
-    /** One settlement or one return, with the time and reason of its audit event. */
+    /** One settlement or one return, with the time and reason of its audit event and the time the wire settled. */
     record Movement(Wire wire, String debtorInstitution, String debtorTransit, String debtorAccount, Instant at,
-                    String auditReason) {}
+                    String auditReason, Instant settledAt) {}
 }

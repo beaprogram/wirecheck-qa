@@ -156,6 +156,7 @@ public class WireE2eTest {
             SettlementChecks.assertMatchesPacs008(SettlementChecks.detail(file, settled), api.pacs008(settled.path("id")));
         }
         SettlementChecks.assertReturned(file, returned, "FIXTURE");
+        SettlementChecks.assertReturnsLinkToTheirDetails(file);
     }
 
     private BigDecimal available(String account) {

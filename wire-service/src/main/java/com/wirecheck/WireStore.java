@@ -163,15 +163,17 @@ class WireStore {
     List<SettlementFile.Movement> movements(WireStatus status, Instant from, Instant to) {
         return jdbc.sql("""
                 SELECT w.*, a.institution AS debtor_institution, a.transit AS debtor_transit,
-                    a.account_number AS debtor_account, e.occurred_at, e.reason
+                    a.account_number AS debtor_account, e.occurred_at, e.reason, s.occurred_at AS settled_at
                 FROM wires w JOIN wire_events e ON e.wire_id = w.id
+                JOIN wire_events s ON s.wire_id = w.id AND s.to_status = 'SETTLED'
                 JOIN accounts a ON a.id = w.debtor_account_id
                 WHERE e.to_status = :status AND e.occurred_at >= :from AND e.occurred_at < :to
                 ORDER BY e.occurred_at, w.message_id
                 """).param("status", status.name()).param("from", timestamp(from)).param("to", timestamp(to))
                 .query((rs, i) -> new SettlementFile.Movement(wire(rs, i), rs.getString("debtor_institution"),
                         rs.getString("debtor_transit"), rs.getString("debtor_account"),
-                        rs.getObject("occurred_at", OffsetDateTime.class).toInstant(), rs.getString("reason"))).list();
+                        rs.getObject("occurred_at", OffsetDateTime.class).toInstant(), rs.getString("reason"),
+                        rs.getObject("settled_at", OffsetDateTime.class).toInstant())).list();
     }
 
     Optional<Instant> firstSettlement() {

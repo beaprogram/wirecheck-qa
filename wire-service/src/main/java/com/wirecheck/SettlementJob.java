@@ -63,7 +63,7 @@ class SettlementJob {
         Files.createDirectories(directory);
         // Readers never see a partial file because it gets its final name only when it is complete.
         Path partial = directory.resolve(file.getFileName() + ".partial");
-        Files.write(partial, SettlementFile.write(date, now, settlements, returns));
+        Files.write(partial, SettlementFile.write(date, now, settlements, returns, calendar::valueDate));
         Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE);
         LOG.info("Wrote settlement file {} with {} details and {} returns", file.getFileName(), settlements.size(), returns.size());
         return file;

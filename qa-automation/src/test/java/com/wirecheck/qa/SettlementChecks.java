@@ -8,6 +8,7 @@ import io.restassured.response.Response;
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 import static org.testng.Assert.assertEquals;
 
@@ -45,10 +46,27 @@ final class SettlementChecks {
         assertEquals(matches.size(), 1, "Returns for " + wire.path("id"));
         Row returned = matches.getFirst();
         assertEquals(returned.text("RTN-ORIGINAL-END-TO-END"), wire.<String>path("endToEndId"));
+        assertEquals(returned.text("RTN-ORIGINAL-VALUE-DATE"), wire.<String>path("valueDate").replace("-", ""));
         assertEquals(returned.text("RTN-CURRENCY"), wire.<String>path("currency"));
         assertMoney(returned.number("RTN-AMOUNT"), new BigDecimal(wire.jsonPath().getString("amount")), "Returned amount");
         assertEquals(returned.text("RTN-REASON-CODE"), reasonCode);
         return returned;
+    }
+
+    /** Follows every return to the file it names and finds exactly one matching detail there, using only the files. */
+    static void assertReturnsLinkToTheirDetails(SettlementFile... files) {
+        for (SettlementFile file : files) {
+            for (Row returned : file.returns()) {
+                var details = Stream.of(files)
+                        .filter(candidate -> candidate.header().text("HDR-BUSINESS-DATE").equals(returned.text("RTN-ORIGINAL-FILE-DATE")))
+                        .flatMap(candidate -> candidate.details().stream())
+                        .filter(detail -> detail.text("DTL-UETR").equals(returned.text("RTN-ORIGINAL-UETR"))).toList();
+                assertEquals(details.size(), 1, "Details in the file for " + returned.text("RTN-ORIGINAL-FILE-DATE"));
+                assertEquals(details.getFirst().text("DTL-END-TO-END-ID"), returned.text("RTN-ORIGINAL-END-TO-END"));
+                assertEquals(details.getFirst().text("DTL-VALUE-DATE"), returned.text("RTN-ORIGINAL-VALUE-DATE"));
+                assertMoney(details.getFirst().number("DTL-AMOUNT"), returned.number("RTN-AMOUNT"), "Original amount");
+            }
+        }
     }
 
     /** What each debtor account paid: its details less its returns. A fully returned wire nets to zero. */

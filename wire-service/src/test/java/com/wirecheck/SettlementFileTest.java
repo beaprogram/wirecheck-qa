@@ -33,8 +33,8 @@ class SettlementFileTest {
                 "D0000002" + "M1" + " ".repeat(33) + "E1" + " ".repeat(33) + UETR + "00000009" + "12345" + " ".repeat(29)
                         + "Fixture Overseas" + " ".repeat(124) + "MHBXZZ00   " + "GB56ZZZZ00000000000000" + " ".repeat(12)
                         + "USD" + "0000100000000" + "20260702" + "20260702150000" + " ".repeat(21),
-                "R0000003" + "E1" + " ".repeat(33) + UETR + "00000009" + "12345" + " ".repeat(29)
-                        + "CAD" + "0000000123405" + "AC04 | Compte ferme" + " ".repeat(16) + "20260702150000" + " ".repeat(214),
+                "R0000003" + "E1" + " ".repeat(33) + UETR + "20260702" + "20260630" + "00000009" + "12345" + " ".repeat(29)
+                        + "CAD" + "0000000123405" + "AC04 | Compte ferme" + " ".repeat(16) + "20260702150000" + " ".repeat(198),
                 "T0000002" + "0000001" + "000000100246810" + " ".repeat(370));
     }
 
@@ -56,20 +56,21 @@ class SettlementFileTest {
     }
 
     private static List<String> lines(List<SettlementFile.Movement> settlements, List<SettlementFile.Movement> returns) {
-        String file = new String(SettlementFile.write(DATE, CREATED, settlements, returns), StandardCharsets.US_ASCII);
+        String file = new String(SettlementFile.write(DATE, CREATED, settlements, returns,
+                settled -> LocalDate.parse("2026-06-30")), StandardCharsets.US_ASCII);
         assertThat(file).endsWith("\n");
         return file.lines().toList();
     }
 
     private static SettlementFile.Movement returned(WireRequest payment, String reason) {
         var original = movement(payment);
-        return new SettlementFile.Movement(original.wire(), "000", "00009", "12345", original.at(), "PACS004_RETURNED | " + reason);
+        return new SettlementFile.Movement(original.wire(), "000", "00009", "12345", original.at(), "PACS004_RETURNED | " + reason, original.at());
     }
 
     private static SettlementFile.Movement movement(WireRequest payment) {
         Instant settled = Instant.parse("2026-07-02T15:00:00Z");
         var wire = new Wire(UUID.fromString(UETR), "hash", "M1", "E1", payment, DATE, WireStatus.SETTLED, null,
                 false, false, "maker", null, settled, settled, 5, null);
-        return new SettlementFile.Movement(wire, "000", "00009", "12345", settled, "PACS002_SETTLED");
+        return new SettlementFile.Movement(wire, "000", "00009", "12345", settled, "PACS002_SETTLED", settled);
     }
 }
