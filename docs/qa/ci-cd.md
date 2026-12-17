@@ -212,8 +212,10 @@ The pipeline stops at the first stage that fails. It always saves the JUnit resu
 
 ## Limits
 
-- The hosted demo does not exist until Render is set up, so the deployment, the rollback, and the nightly reset have run only
-  [against a local stand-in](../evidence/phase8-ci-check.md#rollback-rehearsal).
+- PAT cannot tell two instances of the same commit apart. When a run deploys the commit that is already live, PAT may check
+  the instance that was running before.
+- After a rollback, the `stable` tag still names the failed image if that image passed PAT earlier. Render would use it only
+  when it redeploys by itself, before the next successful deployment.
 - Jenkins has run on one computer, with the controller and the agent together. No permanent controller exists, so the
   nightly schedule is configured but has not started a build by itself.
 

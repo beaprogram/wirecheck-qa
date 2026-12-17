@@ -79,8 +79,8 @@ The [Postman collection](docs/qa/ci-cd.md#postman-collection) covers the main AP
 ## Continuous integration
 
 GitHub Actions runs every suite for each pull request, and Jenkins runs the full regression every night. From `main`,
-the workflow publishes the [Allure report](https://beaprogram.github.io/wirecheck-qa/) and the Docker image. It can also
-deploy that image to a hosted demo on Render. Read-only post-application tests then check it, and a failure returns the demo to
+the workflow publishes the [Allure report](https://beaprogram.github.io/wirecheck-qa/) and the Docker image. It also
+deploys that image to the [hosted demo](https://wirecheck.onrender.com) on Render. Read-only post-application tests then check it, and a failure returns the demo to
 the previous good image. See the
 [CI and deployment guide](docs/qa/ci-cd.md) for the jobs and the Render setup.
 

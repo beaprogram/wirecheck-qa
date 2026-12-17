@@ -134,7 +134,6 @@ WIRECHECK_REVISION=$(git rev-parse HEAD) docker compose up -d --build
 ## Limits
 
 - The upgrade from `v0.7.0` applies one migration, V3, which only extends the list of roles.
-- PAT has run only against local containers. The [hosted run](ci-cd.md#hosted-demo) waits for the Render setup.
 - The upgrade stops the app before the new version starts. Running two versions side by
   side is not tested.
 

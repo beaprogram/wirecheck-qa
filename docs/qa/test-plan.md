@@ -101,6 +101,6 @@ Tests run: 66, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
-The release still needs PAT against the hosted deployment, which waits for the [Render setup](ci-cd.md#set-up-render).
+PAT has passed against the [hosted deployment](../evidence/phase8-ci-check.md#live-deployment-on-render).
 That revision is tagged `v0.5.0`. The [upgrade check](release-testing.md#run-the-release-checks)
 starts from the latest tag.

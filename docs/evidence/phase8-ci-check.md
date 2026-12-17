@@ -49,6 +49,36 @@ The first three passed or looked complete, and were found by reading the output 
 | Maven Central refused downloads again, after a change to the workflow file. | The cache key includes that file, so the change started from an empty cache. | A changed key now starts from the newest earlier cache. |
 | Every image build downloaded from Maven Central, although an earlier layer was meant to hold the dependencies. | `dependency:go-offline` left out some of them. The real build ran online and hid the gap. | The layer now also runs an empty build, and the real build runs offline. |
 
+## Live deployment on Render
+
+All runs used `https://wirecheck.onrender.com` on the free tier on 2026-12-17. Times are UTC.
+
+| Run | What happened | Live afterwards |
+| --- | --- | --- |
+| [Deploy `a7f4fb3`](https://github.com/beaprogram/wirecheck-qa/actions/runs/50167218806) | The first attempt could not start, because the `render` environment did not exist. After it was created, PAT passed 8 of 8. The app already ran this commit from the Blueprint setup. | `a7f4fb3` |
+| [Deploy `e4ec6aa`](https://github.com/beaprogram/wirecheck-qa/actions/runs/50168652087) | Running after 65 s, PAT 8 of 8 passed. Median 127 ms and p95 153 ms for 20 wire lists. | `e4ec6aa` |
+| [Forced PAT failure on `e4ec6aa`](https://github.com/beaprogram/wirecheck-qa/actions/runs/50170188149) | PAT failed 1 of 8. The workflow deployed `a7f4fb3`, which ran after 118 s and passed PAT 8 of 8. The run failed, and GitHub marked the deployment as failed. | `a7f4fb3` |
+| [Nightly reset, started by hand](https://github.com/beaprogram/wirecheck-qa/actions/runs/50171873715) | A visitor wire of 10.00 CAD was created first. The reset removed it and restored the seeded balances. | `a7f4fb3` |
+
+The forced failure ended with this output:
+
+```text
+INFO  Rehearsal: PAT will ask for migration 9999, which does not exist
+INFO  Deploying ghcr.io/beaprogram/wirecheck-qa:e4ec6aadbc0986f60cb8a69a7eaceb3428a462e2
+[ERROR]   WirePatTest.hasEveryMigrationOfTheRevision:53 Flyway version is 3, but this release needs at least 9999 expected [true] but found [false]
+[ERROR] Tests run: 8, Failures: 1, Errors: 0, Skipped: 0
+FAIL  PAT
+INFO  ghcr.io/beaprogram/wirecheck-qa:e4ec6aadbc0986f60cb8a69a7eaceb3428a462e2 failed. Rolling back to ghcr.io/beaprogram/wirecheck-qa:a7f4fb370c37d380559e5badc933b69ca69a621e
+INFO  Deploying ghcr.io/beaprogram/wirecheck-qa:a7f4fb370c37d380559e5badc933b69ca69a621e
+PASS  https://wirecheck.onrender.com runs a7f4fb370c37d380559e5badc933b69ca69a621e after 118 s
+PASS  PAT: Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+FAIL  ghcr.io/beaprogram/wirecheck-qa:e4ec6aadbc0986f60cb8a69a7eaceb3428a462e2 failed. Rolled back to ghcr.io/beaprogram/wirecheck-qa:a7f4fb370c37d380559e5badc933b69ca69a621e, which is live and passed PAT.
+```
+
+The forced run deployed a commit that was already live. PAT found that revision after 0 s, so it checked the instance that
+was already running, not the new one. Both run the same image, so the result is the same. For a new commit, PAT waits until
+the new instance answers.
+
 ## Rollback rehearsal
 
 `deploy-hosted.sh` ran on 2026-12-17 against a local stand-in for the Render deploy hook. The stand-in replaced the app container with
