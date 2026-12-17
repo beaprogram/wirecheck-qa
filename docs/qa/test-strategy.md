@@ -63,6 +63,8 @@ baseline must stay within its [agreed limits](performance.md#gates).
 | A duplicate or return is treated as a new economic movement | Replay checks with matching and changed inputs | Canonical wire ID, single audit event for the effect, and account reconciliation |
 | New schema or fixtures break startup or an existing wire | Fresh and upgrade migration checks | Applied Flyway versions and captured pre/post state |
 | Shared data or a moving clock makes tests flaky | Per-run fixtures, isolated databases, and serialized clock changes | Run identifier, fixture setup, and cleanup result |
+| A watchlist name avoids screening through spelling | Matching after removing case, accents, character forms, invisible characters, punctuation, and spacing | Held wires for each spelling in WC-58. Names with extra words, such as a company suffix, still avoid an exact match. That needs fuzzy matching, which the demo does not have. |
+| A wire leaves with a past value date | Release moves a late wire to the current value date and records it | The message date, the audit event, and WC-59 |
 
 See the [test cases](test-cases.md), [traceability matrix](traceability-matrix.md),
 and [environment requirements](environments.md) for execution details.

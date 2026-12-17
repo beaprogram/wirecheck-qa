@@ -9,7 +9,7 @@ HTTP against a running WireCheck instance.
 | [Independent approval](../../qa-automation/src/test/resources/features/approval.feature) | BR-02, BR-05, SYS-01, SYS-03 | WC-08, WC-15, WC-16, WC-33 |
 | [Available funds](../../qa-automation/src/test/resources/features/funds.feature) | BR-02, BR-03 | WC-09, WC-10, WC-11 |
 | [Retries and duplicates](../../qa-automation/src/test/resources/features/retries_and_duplicates.feature) | BR-06, BR-07 | WC-17, WC-18, WC-20, WC-21 |
-| [Screening holds](../../qa-automation/src/test/resources/features/screening.feature) | BR-02, BR-05, BR-08 | WC-22, WC-23, WC-24, WC-25 |
+| [Screening holds](../../qa-automation/src/test/resources/features/screening.feature) | BR-02, BR-05, BR-08 | WC-22, WC-23, WC-24, WC-25, WC-58 |
 | [Settlement and returns](../../qa-automation/src/test/resources/features/settlement_and_returns.feature) | BR-02, BR-09, SYS-01 | WC-27, WC-28, WC-29, WC-30 |
 | [Value dates](../../qa-automation/src/test/resources/features/value_dates.feature) | BR-04 | WC-12, WC-13, WC-14 |
 
@@ -69,8 +69,8 @@ engine. The Maven profiles name their Surefire providers explicitly because both
 
 | Run | Tests run | Failures | Errors | Skipped |
 | --- | ---: | ---: | ---: | ---: |
-| Cucumber scenarios (`bdd`) | 31 | 0 | 0 | 0 |
-| API tests and scenarios (`full`) | 63 | 0 | 0 | 0 |
+| Cucumber scenarios (`bdd`) | 33 | 0 | 0 | 0 |
+| API tests and scenarios (`full`) | 74 | 0 | 0 | 0 |
 
 The count includes each example row. The [planted-bug check](../evidence/phase4-mutation-check.md)
 records which scenarios fail when a payment rule is broken.

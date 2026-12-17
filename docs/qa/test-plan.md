@@ -48,6 +48,9 @@ Phase 9 has one time-boxed session of 60 to 90 minutes. Its records go in `docs/
 
 Confirmed bugs follow the [defect lifecycle](#defect-lifecycle).
 
+[ET-01](../exploratory/et-01-session.md) met the charter's other end condition, every area tried, after 4 minutes. The
+[test summary report](test-summary-report.md#deviations-from-the-plan) records this as a deviation from the planned length.
+
 ## Roles and environments
 
 - **Maintainer and release owner** owns the release revision, deployment approval, and any accepted exceptions.

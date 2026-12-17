@@ -92,9 +92,16 @@ The hosted demo uses the Render free tier:
 - The free database expires after 30 days. To reseed it, delete `wirecheck-db` in Render, choose **Manual Sync** in the Blueprint,
   and run `gh workflow run ci.yml --ref main`. Flyway loads the demo data again. See the [full steps](docs/qa/ci-cd.md#renew-the-database-every-30-days).
 
+## Test results
+
+The [test summary report](docs/qa/test-summary-report.md) has the final results of every suite, the defects, and the known gaps.
+The [traceability matrix](docs/qa/traceability-matrix.md) links each requirement to its cases, tests, and defects, and the
+[exploratory session](docs/exploratory/) records what a charter-led session found after the scripted suites passed.
+
 ## Highlights
 
 - **Race condition:** Contention profile caught a planted lost-update race 475 times; normal load caught it once in 5,020 requests. The functional suites missed it. See the [planted-fault evidence](docs/evidence/phase7-performance-check.md).
+- **Exploratory testing:** After every scripted suite passed, a [charter-led session](docs/exploratory/et-01-session.md) found five more bugs. The worst: `Fixture Scréening Match`, with one accent, was [released without a screening hold](docs/defect-reports/WC-D-006-watchlist-match-avoided.md).
 - **Throughput:** Load testing showed that the API stopped at 32 requests per second, because it checked a password hash on every request. With [short-lived tokens](docs/defect-reports/WC-D-004-password-check-limits-throughput.md), the median for 40 payers fell from 949 ms to 3 ms.
 
 ## Processing and scope
@@ -102,9 +109,9 @@ The hosted demo uses the Render free tier:
 - A wire over `10000.00` needs an independent checker. Smaller wires can be approved automatically. Approval moves funds from available to reserved. Release consumes the reservation. A simulated rejection after release or a full return restores the debtor balance once.
 - PostgreSQL serializes submissions sharing a key and serializes duplicate checks for each debtor account. Each state update checks the stored version. The wire, balance changes, and append-only events commit together.
 - The same maker and normalized request receive the same wire on key replay. A different body on an existing key returns a conflict. The duplicate check covers the same debtor, destination, amount, and currency in the preceding 24 hours. Changing the wire purpose leaves that duplicate key unchanged.
-- Screening runs at intake, before checker approval, and before release. Compliance clearance resumes normal processing. A checker must still approve a large wire and release approved wires. The duplicate flag has its own confirmation, independent of screening.
-- WireCheck supports CAD and USD accounts with same-currency wires. The simulated operating calendar uses federal holidays and MHB's observed dates for 2026 and 2027. The clock applies the 16:00 Halifax cutoff using local time.
+- Screening runs at intake, before checker approval, and before release. Names are compared after removing case, accents, character forms, punctuation, and spacing. A name with an extra word, such as a company suffix, is not caught. Compliance clearance resumes normal processing. A checker must still approve a large wire and release approved wires. The duplicate flag has its own confirmation, independent of screening.
+- WireCheck supports CAD and USD accounts with same-currency wires. The simulated operating calendar uses federal holidays and MHB's observed dates for 2026 and 2027. The clock applies the 16:00 Halifax cutoff using local time. A wire released after its value date moves to the current one, and the audit trail records the change.
 - A nightly job writes a fixed-width [settlement file](docs/domain/settlement-file.md) for each business date. The layout is a [COBOL copybook](wire-service/src/main/resources/copybook/WIRESETL.cpy).
 - The XML is modelled on ISO 20022 for teaching. The service uses its own message namespaces and schemas. It simulates a bank and operates without a real payment network.
 
-[Test plan](docs/qa/test-plan.md) · [CI and deployment](docs/qa/ci-cd.md) · [Defect reports](docs/defect-reports/) · [Wire transfer domain brief](docs/domain/wire-transfers.md) · [Teaching message examples](docs/domain/messages.md) · [Settlement file](docs/domain/settlement-file.md) · [MIT license](LICENSE)
+[Test plan](docs/qa/test-plan.md) · [Test summary report](docs/qa/test-summary-report.md) · [Traceability matrix](docs/qa/traceability-matrix.md) · [Exploratory testing](docs/exploratory/) · [CI and deployment](docs/qa/ci-cd.md) · [Defect reports](docs/defect-reports/) · [Wire transfer domain brief](docs/domain/wire-transfers.md) · [Teaching message examples](docs/domain/messages.md) · [Settlement file](docs/domain/settlement-file.md) · [MIT license](LICENSE)
