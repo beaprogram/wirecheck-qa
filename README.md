@@ -1,8 +1,86 @@
 # WireCheck
 
-[![CI](https://github.com/beaprogram/wirecheck-qa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/beaprogram/wirecheck-qa/actions/workflows/ci.yml)
+A wire-transfer simulator for a fictional Canadian bank, built to show how payment software is tested: from database integration and business scenarios to load, release and post-deployment checks.
 
-WireCheck is a wire-transfer simulator for Maritime Harbour Bank, a fictional Canadian bank. **All accounts, payments, credentials, and screening data are synthetic.** The service submits, screens, approves, releases, settles, and returns demo wires through a versioned API and a server-rendered UI.
+[![CI](https://github.com/beaprogram/wirecheck-qa/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/beaprogram/wirecheck-qa/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/beaprogram/wirecheck-qa)](LICENSE)
+
+**[Live demo](https://wirecheck.onrender.com/login)** · **[Allure test report](https://beaprogram.github.io/wirecheck-qa/)** · **[Test summary](docs/qa/test-summary-report.md)**
+
+Sign in to the demo as `maker`, `checker` or `compliance` with the password `WireCheck-Demo-Only!`. It runs on a free tier, so the first visit can take about 90 seconds to wake it. **All accounts, payments, credentials and screening data are synthetic.**
+
+## Why it exists
+
+Payment defects often hide from functional tests: two releases racing on one balance, a retry that pays twice, a watchlisted name with one accent added. WireCheck implements a small but complete wire lifecycle, then uses planted faults to find out which kind of test notices each problem.
+
+## Key results
+
+| Result | Measured | Source |
+| --- | --- | --- |
+| Automated tests | 95 service, 41 HTTP API, 33 Cucumber and 13 browser tests, plus release, Postman and performance checks, passing in CI | [CI workflow](.github/workflows/ci.yml), [test summary](docs/qa/test-summary-report.md) |
+| Race condition | A one-minute contention run failed 475 requests on a planted lost update. Every functional suite passed, and a five-minute load run showed one error in 5,020 requests | [planted-fault evidence](docs/evidence/phase7-performance-check.md) |
+| Throughput | A password hash checked on every request capped the API at 32 requests per second. Short-lived tokens cut the median for 40 payers from 949 ms to 3 ms | [WC-D-004](docs/defect-reports/WC-D-004-password-check-limits-throughput.md) |
+| Baseline load | 10 payers for 5 minutes: 5,596 requests, no errors, p95 of 17 ms, every balance reconciled | [performance](docs/qa/performance.md#verified-baseline) |
+| Defects | 9 recorded and verified fixed. Five, including the only critical one, came from an exploratory session after the scripted suites passed | [defect reports](docs/defect-reports/) |
+
+Performance was measured on one computer, with the load generator, application and database sharing it. The exploratory session was run by an AI agent from a written charter, as the [session notes](docs/exploratory/et-01-session.md) record.
+
+## How a wire moves
+
+```mermaid
+stateDiagram-v2
+    [*] --> Received
+    Received --> Validated
+    Validated --> PendingApproval: over 10,000.00
+    Validated --> Approved: 10,000.00 or less
+    PendingApproval --> Approved: checker approves
+    Approved --> Released: checker releases
+    Released --> Settled: network accepts
+    Settled --> Returned: full return
+    Released --> Rejected: network rejects
+    PendingApproval --> Rejected: checker rejects
+    Returned --> [*]
+    Rejected --> [*]
+```
+
+Screening runs at intake, before approval and before release. A match moves the wire to a hold, and compliance either clears it to resume or rejects it. [WireStatus.java](wire-service/src/main/java/com/wirecheck/WireStatus.java) defines every allowed transition.
+
+## How it is tested
+
+```mermaid
+flowchart LR
+    S[Service tests<br/>JUnit and Testcontainers] --> API[API, Cucumber<br/>and browser suites]
+    S --> IMG[Build the image]
+    IMG --> REL[Release and upgrade checks]
+    IMG --> PM[Postman collection]
+    IMG --> PERF[JMeter smoke]
+    API --> PUB[Publish the tested image]
+    REL --> PUB
+    PM --> PUB
+    PERF --> PUB
+    SCAN[Secret scan] --> PUB
+    PUB --> DEP[Deploy the demo,<br/>then verify or roll back]
+```
+
+## Tech stack
+
+| Area | Technology |
+| --- | --- |
+| Service | Java 21, Spring Boot 3.5, Spring Security, Spring JDBC, Thymeleaf, OpenAPI |
+| Data | PostgreSQL 16, Flyway |
+| Test automation | JUnit, Testcontainers, REST Assured, TestNG, Cucumber, Selenium, Postman, JMeter |
+| Delivery | GitHub Actions, Jenkins, Docker, Allure, Render |
+
+## Project structure
+
+```text
+wire-service/     Spring Boot application, Flyway migrations and service tests
+qa-automation/    API, Cucumber, browser and release suites
+performance/      JMeter plan and balance reconciliation
+postman/          Collection and environment for the main API flow
+scripts/          Suite runners that start their own app and database
+docs/             Test plan, traceability, defects, evidence and domain notes
+```
 
 ## Run locally
 
@@ -48,12 +126,10 @@ docker compose down
 
 HTTP Basic still works on the API but is deprecated, because it checks the password hash on every request. Tokens are signed with a random key that changes when the app restarts. Set `WIRECHECK_TOKEN_KEY` to at least 32 characters to keep tokens valid across restarts or share them between instances. A role change takes effect when the current token expires.
 
-Compose keeps the database volume when stopped. On the verified SSD checkout, the existing Colima profile starts with the commands below. Use the same Docker environment for Compose and the Maven tests.
+Compose keeps the database volume when stopped. With Colima instead of Docker Desktop, set these before the Maven tests so Testcontainers can find the engine:
 
 ```bash
-export COLIMA_HOME="$PWD/.local/c"
-colima start wc --activate=false
-export DOCKER_HOST="unix://$COLIMA_HOME/wc/docker.sock"
+export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 export TESTCONTAINERS_HOST_OVERRIDE=127.0.0.1
 ```
@@ -91,18 +167,6 @@ The hosted demo uses the Render free tier:
 - The 23:00 settlement job runs only while the app is awake, and its files are lost when the app restarts.
 - The free database expires after 30 days. To reseed it, delete `wirecheck-db` in Render, choose **Manual Sync** in the Blueprint,
   and run `gh workflow run ci.yml --ref main`. Flyway loads the demo data again. See the [full steps](docs/qa/ci-cd.md#renew-the-database-every-30-days).
-
-## Test results
-
-The [test summary report](docs/qa/test-summary-report.md) has the final results of every suite, the defects, and the known gaps.
-The [traceability matrix](docs/qa/traceability-matrix.md) links each requirement to its cases, tests, and defects, and the
-[exploratory session](docs/exploratory/) records what a charter-led session found after the scripted suites passed.
-
-## Highlights
-
-- **Race condition:** Contention profile caught a planted lost-update race 475 times; normal load caught it once in 5,020 requests. The functional suites missed it. See the [planted-fault evidence](docs/evidence/phase7-performance-check.md).
-- **Exploratory testing:** After every scripted suite passed, a [charter-led session](docs/exploratory/et-01-session.md) found five more bugs. The worst: `Fixture Scréening Match`, with one accent, was [released without a screening hold](docs/defect-reports/WC-D-006-watchlist-match-avoided.md).
-- **Throughput:** Load testing showed that the API stopped at 32 requests per second, because it checked a password hash on every request. With [short-lived tokens](docs/defect-reports/WC-D-004-password-check-limits-throughput.md), the median for 40 payers fell from 949 ms to 3 ms.
 
 ## Processing and scope
 
